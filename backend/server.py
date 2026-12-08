@@ -30,7 +30,9 @@ from backend.suggestions import VALID_SECTIONS, get_suggestions
 from backend.validation import (
     BadRequestError as _BadRequestError,
     is_strict_int as _is_strict_int,
+    today_local_date,
     validate_hex_color as _validate_hex_color,
+    validate_iso_date,
 )
 
 _PILLAR_ID_RE = re.compile(r"^/api/pillars/(\d+)$")
@@ -668,7 +670,7 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
     def _handle_get_suggestions(
         self, conn: sqlite3.Connection, query: dict[str, list[str]]
     ) -> None:
-        """Handle GET /api/suggestions?section=..."""
+        """Handle GET /api/suggestions?section=...&date=YYYY-MM-DD."""
         section = (query.get("section", ["today"])[0] or "today").strip().lower()
         if section not in VALID_SECTIONS:
             self._send_error_json(
@@ -677,8 +679,21 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
                 f"Invalid section '{section}'. Expected one of: {', '.join(VALID_SECTIONS)}.",
             )
             return
-        items = get_suggestions(conn, section)
-        self._send_json(200, {"section": section, "suggestions": items})
+        raw_date = query.get("date", [None])[0]
+        target_date = (
+            validate_iso_date(raw_date, "date", allow_none=True)
+            if raw_date is not None and raw_date.strip() != ""
+            else None
+        )
+        items = get_suggestions(conn, section, target_date)
+        self._send_json(
+            200,
+            {
+                "section": section,
+                "date": target_date or today_local_date(),
+                "suggestions": items,
+            },
+        )
 
 
 def create_app_server(
