@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from backend.config import MIGRATIONS_DIR
 from backend.db import get_connection, init_db
 from backend.server import SouraiHTTPServer, create_app_server
 from backend.suggestions import VALID_SECTIONS
@@ -39,6 +40,11 @@ EXPECTED_INDEXES = {
     "idx_books_completed_date",
     "idx_wants_status",
     "idx_daily_checkins_date",
+    "idx_focus_sessions_task_id",
+    "idx_focus_sessions_mode_date",
+    "idx_tasks_pillar_id",
+    "idx_tasks_goal_id",
+    "idx_habits_active_order",
 }
 
 
@@ -103,7 +109,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
 
     def test_initial_migration_creates_tables_indexes_and_pragmas(self) -> None:
         version = init_db(self.db_path)
-        self.assertEqual(version, 1)
+        self.assertEqual(version, 2)
         self.assertTrue(self.db_path.is_file())
 
         conn = get_connection(self.db_path)
@@ -133,18 +139,118 @@ class TestSchemaAndMigrations(unittest.TestCase):
         self.assertTrue(EXPECTED_INDEXES.issubset(indexes))
 
         migrations = conn.execute(
-            "SELECT version, name FROM schema_migrations"
+            "SELECT version, name FROM schema_migrations ORDER BY version ASC"
         ).fetchall()
-        self.assertEqual(len(migrations), 1)
-        self.assertEqual(migrations[0]["version"], 1)
-        self.assertEqual(migrations[0]["name"], "001_initial_schema.sql")
+        self.assertEqual(
+            [(int(row["version"]), row["name"]) for row in migrations],
+            [
+                (1, "001_initial_schema.sql"),
+                (2, "002_phase2_enhancements.sql"),
+            ],
+        )
+
+        settings_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(settings)").fetchall()
+        }
+        self.assertIn("office_notifications_enabled", settings_cols)
+
+        focus_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(focus_sessions)").fetchall()
+        }
+        self.assertTrue({"notes", "break_minutes"}.issubset(focus_cols))
 
         pillars_count = conn.execute("SELECT COUNT(*) FROM pillars").fetchone()[0]
         self.assertEqual(pillars_count, 5)
 
+    def test_v1_database_upgrades_cleanly_to_v2(self) -> None:
+        v1_sql = (MIGRATIONS_DIR / "001_initial_schema.sql").read_text(
+            encoding="utf-8"
+        )
+        now = "2026-12-08T10:00:00Z"
+        conn = get_connection(self.db_path)
+        try:
+            conn.executescript(v1_sql)
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO settings (
+                        id, app_name, theme, accent_color, sidebar_collapsed,
+                        office_target_hours, office_work_minutes, office_break_minutes,
+                        created_at, updated_at
+                    )
+                    VALUES (1, 'SOURAI', 'light', '#10b981', 1, 6, 45, 15, ?, ?)
+                    """,
+                    (now, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO pillars (
+                        name, slug, color, icon, sort_order, is_active,
+                        created_at, updated_at
+                    )
+                    VALUES ('Custom Craft', 'custom-craft', '#ec4899', 'pen-tool', 1, 1, ?, ?)
+                    """,
+                    (now, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO schema_migrations (version, name, applied_at)
+                    VALUES (1, '001_initial_schema.sql', ?)
+                    """,
+                    (now,),
+                )
+        finally:
+            conn.close()
+
+        upgraded_version = init_db(self.db_path)
+        self.assertEqual(upgraded_version, 2)
+
+        conn = get_connection(self.db_path)
+        self.addCleanup(conn.close)
+
+        migrations = conn.execute(
+            "SELECT version, name FROM schema_migrations ORDER BY version ASC"
+        ).fetchall()
+        self.assertEqual(
+            [(int(row["version"]), row["name"]) for row in migrations],
+            [
+                (1, "001_initial_schema.sql"),
+                (2, "002_phase2_enhancements.sql"),
+            ],
+        )
+
+        settings_row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
+        self.assertIsNotNone(settings_row)
+        self.assertEqual(settings_row["theme"], "light")
+        self.assertEqual(settings_row["accent_color"], "#10b981")
+        self.assertEqual(settings_row["sidebar_collapsed"], 1)
+        self.assertEqual(settings_row["office_target_hours"], 6)
+        self.assertEqual(settings_row["office_notifications_enabled"], 0)
+
+        pillar_rows = conn.execute("SELECT name, slug FROM pillars").fetchall()
+        self.assertEqual(len(pillar_rows), 1)
+        self.assertEqual(pillar_rows[0]["name"], "Custom Craft")
+        self.assertEqual(pillar_rows[0]["slug"], "custom-craft")
+
+        focus_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(focus_sessions)").fetchall()
+        }
+        self.assertTrue({"notes", "break_minutes"}.issubset(focus_cols))
+
+        indexes = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            ).fetchall()
+        }
+        self.assertTrue(EXPECTED_INDEXES.issubset(indexes))
+
     def test_init_db_is_idempotent_and_preserves_deleted_pillars(self) -> None:
-        self.assertEqual(init_db(self.db_path), 1)
-        self.assertEqual(init_db(self.db_path), 1)
+        self.assertEqual(init_db(self.db_path), 2)
+        self.assertEqual(init_db(self.db_path), 2)
 
         conn = get_connection(self.db_path)
         try:
@@ -152,7 +258,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
                 conn.execute("SELECT COUNT(*) FROM pillars").fetchone()[0], 5
             )
             self.assertEqual(
-                conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 1
+                conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 2
             )
             with conn:
                 conn.execute(
@@ -162,7 +268,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
             conn.close()
 
         # Simulate server restart / re-initialization
-        self.assertEqual(init_db(self.db_path), 1)
+        self.assertEqual(init_db(self.db_path), 2)
         conn = get_connection(self.db_path)
         try:
             slugs = [
@@ -251,7 +357,7 @@ class TestRestApiAndPersistence(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["app"], "SOURAI")
-        self.assertEqual(data["schema_version"], 1)
+        self.assertEqual(data["schema_version"], 2)
         self.assertEqual(headers.get("Access-Control-Allow-Origin"), "*")
         self.assertTrue(EXPECTED_CORE_TABLES.issubset(set(data["tables"])))
 
@@ -274,12 +380,15 @@ class TestRestApiAndPersistence(unittest.TestCase):
         self.assertEqual(defaults["office_target_hours"], 5)
         self.assertEqual(defaults["office_work_minutes"], 50)
         self.assertEqual(defaults["office_break_minutes"], 10)
+        self.assertIs(defaults["office_notifications_enabled"], False)
 
         invalid_payloads = [
             {"theme": "neon"},
             {"accent_color": "red"},
             {"accent_color": "#12345z"},
             {"sidebar_collapsed": "yes"},
+            {"office_notifications_enabled": 1},
+            {"office_notifications_enabled": "true"},
             {"office_target_hours": True},
             {"office_target_hours": 0},
             {"office_target_hours": 17},
@@ -307,6 +416,7 @@ class TestRestApiAndPersistence(unittest.TestCase):
                 "accent_color": "#10B981",
                 "sidebar_collapsed": True,
                 "office_target_hours": 6,
+                "office_notifications_enabled": True,
             },
         )
         self.assertEqual(code_ok, 200)
@@ -314,6 +424,7 @@ class TestRestApiAndPersistence(unittest.TestCase):
         self.assertEqual(updated["accent_color"], "#10b981")
         self.assertIs(updated["sidebar_collapsed"], True)
         self.assertEqual(updated["office_target_hours"], 6)
+        self.assertIs(updated["office_notifications_enabled"], True)
 
         # Restart server completely against the same SQLite DB file
         self._stop_server()
@@ -325,6 +436,7 @@ class TestRestApiAndPersistence(unittest.TestCase):
         self.assertEqual(persisted["accent_color"], "#10b981")
         self.assertIs(persisted["sidebar_collapsed"], True)
         self.assertEqual(persisted["office_target_hours"], 6)
+        self.assertIs(persisted["office_notifications_enabled"], True)
 
         # Verify PUT works cleanly too
         code_put, put_res, _ = self.client.request(
