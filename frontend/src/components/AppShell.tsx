@@ -1,0 +1,339 @@
+import React from "react";
+import {
+  BarChart3,
+  BookOpen,
+  Clock,
+  LayoutDashboard,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings as SettingsIcon,
+  ShoppingBag,
+  Sparkles,
+  Sun,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
+import type { NavSectionMeta, SectionId, ThemeMode } from "../types/sourai";
+
+export interface NavSectionItem extends NavSectionMeta {
+  icon: LucideIcon;
+}
+
+export const NAV_SECTIONS: NavSectionItem[] = [
+  {
+    id: "today",
+    label: "Today",
+    shortLabel: "Today",
+    subtitle: "Daily cockpit, priority actions, and focus cadence",
+    icon: LayoutDashboard,
+  },
+  {
+    id: "habits",
+    label: "Habits & Grooming",
+    shortLabel: "Habits",
+    subtitle: "Morning, afternoon & evening routines with forgiving weekly streaks",
+    icon: Sparkles,
+  },
+  {
+    id: "goals",
+    label: "Goals",
+    shortLabel: "Goals",
+    subtitle: "Long-term pillars, milestones & 50-minute sprint targets",
+    icon: Target,
+  },
+  {
+    id: "bookshelf",
+    label: "Bookshelf",
+    shortLabel: "Books",
+    subtitle: "Reading library, +pages pace tracking & takeaways",
+    icon: BookOpen,
+  },
+  {
+    id: "wants",
+    label: "Wants",
+    shortLabel: "Wants",
+    subtitle: "Intentional wishlist with cooling-off timers & priority",
+    icon: ShoppingBag,
+  },
+  {
+    id: "progress",
+    label: "Progress",
+    shortLabel: "Progress",
+    subtitle: "Daily, weekly, monthly & yearly analytics + 365-day heatmap",
+    icon: BarChart3,
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    shortLabel: "Settings",
+    subtitle: "Theme, accent color, life pillars & local SQLite status",
+    icon: SettingsIcon,
+  },
+];
+
+export interface AppShellProps {
+  activeSection: SectionId;
+  onSelectSection: (section: SectionId) => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
+  isConnected: boolean;
+  officeTargetHours?: number;
+  officeWorkMinutes?: number;
+  officeBreakMinutes?: number;
+  children: React.ReactNode;
+}
+
+function SouraiEmblem() {
+  return (
+    <span
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-white shadow-sm shadow-accent/30"
+      aria-hidden="true"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <polygon points="12 3 20 12 12 21 4 12 12 3" />
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+      </svg>
+    </span>
+  );
+}
+
+export function AppShell({
+  activeSection,
+  onSelectSection,
+  theme,
+  onToggleTheme,
+  sidebarCollapsed,
+  onToggleSidebar,
+  isConnected,
+  officeTargetHours = 5,
+  officeWorkMinutes = 50,
+  officeBreakMinutes = 10,
+  children,
+}: AppShellProps) {
+  const currentMeta =
+    NAV_SECTIONS.find((item) => item.id === activeSection) ?? NAV_SECTIONS[0];
+
+  return (
+    <div className="min-h-screen flex bg-slate-50 text-slate-900 dark:bg-surface-950 dark:text-slate-100">
+      {/* Desktop collapsible sidebar */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 border-r border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-surface-900/95 backdrop-blur transition-all duration-200 ${
+          sidebarCollapsed ? "w-20" : "w-64"
+        }`}
+        aria-label="Primary navigation"
+      >
+        {/* Brand header */}
+        <div
+          className={`flex items-center h-16 px-3.5 border-b border-slate-200 dark:border-slate-800/80 ${
+            sidebarCollapsed ? "justify-center gap-1" : "justify-between"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <SouraiEmblem />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <span className="block text-sm font-bold tracking-[0.18em] text-slate-900 dark:text-white truncate">
+                  SOURAI
+                </span>
+                <span className="block text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Local Cockpit
+                </span>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-surface-800 transition-colors"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
+        {/* 7 Section Nav Items */}
+        <nav className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto">
+          {NAV_SECTIONS.map((section) => {
+            const Icon = section.icon;
+            const isActive = section.id === activeSection;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => onSelectSection(section.id)}
+                title={sidebarCollapsed ? section.label : undefined}
+                aria-label={section.label}
+                aria-current={isActive ? "page" : undefined}
+                className={`w-full flex items-center rounded-xl transition-colors text-sm font-medium ${
+                  sidebarCollapsed
+                    ? "justify-center px-2 py-2.5"
+                    : "gap-3 px-3 py-2.5"
+                } ${
+                  isActive
+                    ? "bg-accent/15 text-accent border border-accent/30"
+                    : "text-slate-600 dark:text-slate-300 border border-transparent hover:bg-slate-100 dark:hover:bg-surface-850 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {!sidebarCollapsed && (
+                  <span className="truncate">{section.label}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Footer connection + theme indicator */}
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800/80">
+          <div
+            title={
+              isConnected
+                ? `Local SQLite Connected (${theme} mode)`
+                : `Local SQLite Offline (${theme} mode)`
+            }
+            className={`flex items-center rounded-xl px-2.5 py-2 bg-slate-100/80 dark:bg-surface-850/90 border border-slate-200/80 dark:border-slate-800 ${
+              sidebarCollapsed ? "justify-center" : "justify-between gap-2"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`h-2 w-2 rounded-full shrink-0 ${
+                  isConnected
+                    ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+                    : "bg-amber-500"
+                }`}
+                aria-hidden="true"
+              />
+              {!sidebarCollapsed && (
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
+                  {isConnected ? "SQLite Connected" : "Local Offline"}
+                </span>
+              )}
+            </div>
+            {!sidebarCollapsed && (
+              <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                {theme}
+              </span>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main workspace column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Sticky top header */}
+        <header className="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800/80 bg-white/85 dark:bg-surface-950/85 backdrop-blur">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="md:hidden">
+                <SouraiEmblem />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="md:hidden text-xs font-bold tracking-[0.16em] text-accent">
+                    SOURAI
+                  </span>
+                  <h1 className="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white truncate">
+                    {currentMeta.label}
+                  </h1>
+                </div>
+                <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {currentMeta.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-surface-900 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums"
+                title={`Office ${officeWorkMinutes}-${officeBreakMinutes} rule · ${officeTargetHours}h daily target`}
+              >
+                <Clock className="h-3.5 w-3.5 text-accent" />
+                <span>
+                  Office {officeWorkMinutes}-{officeBreakMinutes} ·{" "}
+                  {officeTargetHours}h/day
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={
+                  theme === "dark"
+                    ? "Switch to light mode"
+                    : "Switch to dark mode"
+                }
+                title={
+                  theme === "dark"
+                    ? "Switch to light mode"
+                    : "Switch to dark mode"
+                }
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main section content */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8">
+          <div className="max-w-6xl mx-auto">{children}</div>
+        </main>
+      </div>
+
+      {/* Mobile 7-section bottom navigation */}
+      <nav
+        aria-label="Mobile section navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-surface-900/95 backdrop-blur"
+      >
+        <div className="grid grid-cols-7">
+          {NAV_SECTIONS.map((section) => {
+            const Icon = section.icon;
+            const isActive = section.id === activeSection;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => onSelectSection(section.id)}
+                aria-label={section.label}
+                aria-current={isActive ? "page" : undefined}
+                className={`min-h-[52px] px-0.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  isActive
+                    ? "text-accent bg-accent/10"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="text-[10px] leading-tight font-medium truncate max-w-full">
+                  {section.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
