@@ -28,8 +28,8 @@ Single personal user running the web app locally on their own machine for daily 
 
 ## Success Criteria
 - [ ] User can create/complete daily to-dos and Morning/Afternoon/Evening self-grooming habits in 1 click, with data persisting across server/browser restarts.
-- [ ] Focus timer supports Pomodoro presets and custom durations, links optionally to a task or goal, and records completed focus minutes into daily analytics.
-- [ ] Goals (with milestones), Bookshelf (with page progress & pace), and Wants/Wishlist (with priority & cooling-off status) are fully functional and stored in SQLite.
+- [ ] Focus timer includes Pomodoro presets, a dedicated **Office Mode (50-10 rule per hour)** tracking a **5-hour daily target with reminders**, and **50-minute time-boxed "1-hour goal" sprints**.
+- [ ] Goals (with milestones and 50-min sprint targets), Bookshelf (with page progress & pace), and Wants/Wishlist (with priority & cooling-off status) are fully functional and stored in SQLite.
 - [ ] Analytics page renders interactive graphs for **Daily, Weekly, Monthly, and Yearly** horizons, including bar/line charts and a 365-day activity heatmap.
 - [ ] User can export the entire database to a `.json` file and restore/import from JSON without data loss.
 

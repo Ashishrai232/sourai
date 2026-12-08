@@ -31,6 +31,8 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Pending |
 | REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Pending |
 | REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | Pending |
+| REQ-17 | Dedicated Office Timer mode applying the 50-10 rule (50m work / 10m break per hour), tracking a 5-hour daily office work target with progress meter and reminders | Phase 1 Discussion | 2, 4 | Pending |
+| REQ-18 | Support time-boxed "1-hour goal in 50 mins" sprint tasks/goals (estimated 60m, target 50m) launchable into the 50-min timer with beat-the-clock completion tracking | Phase 1 Discussion | 2, 3 | Pending |
 
 ---
 

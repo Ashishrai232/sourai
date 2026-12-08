@@ -30,8 +30,8 @@ updated: 2026-12-08T12:27:00+05:30
 ### Phase 2: Today Cockpit, To-Dos, Self-Grooming Habits & Focus Timer
 **Status:** ⬜ Not Started
 **Depends on:** Phase 1
-**Objective:** Build the daily execution cockpit: 1-tap To-Do CRUD, Morning/Afternoon/Evening self-grooming & habit tracker with forgiving weekly streaks, daily mood/energy check-in, and integrated Focus Timer (Pomodoro + custom) linked to tasks/goals.
-**Requirements:** REQ-03, REQ-04, REQ-05, REQ-06
+**Objective:** Build the daily execution cockpit: 1-tap To-Do CRUD, Morning/Afternoon/Evening self-grooming & habit tracker with forgiving weekly streaks, daily mood/energy check-in, linked Focus Timer with dedicated **Office 50-10 mode** (5-hour daily target + reminders) and **50-min sprint challenges**, plus live Suggestion Bar rules.
+**Requirements:** REQ-03, REQ-04, REQ-05, REQ-06, REQ-16, REQ-17, REQ-18
 
 ---
 

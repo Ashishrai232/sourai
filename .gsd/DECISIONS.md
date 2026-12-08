@@ -51,6 +51,10 @@ Use an on-disk SQLite database (`./data/organizer.db`) served by a local API alo
 - All SQLite schema changes must use versioned migrations (`schema_migrations` table) so `./data/organizer.db` upgrades cleanly for future sessions without losing personal history.
 - Suggestion Bar must compute recommendations purely locally (deterministic rules over SQLite data, zero external API calls).
 
+### Office 50-10 & 50-Minute Sprint Rules (Added 2026-12-08)
+- **Office Timer Mode (50-10 Rule):** Dedicated **Office** mode in the Focus Timer enforcing `50 min` work / `10 min` break per hour, tracking progress toward a **5-hour daily office target** (5 hourly cycles) with an in-app + optional browser reminder when behind/remaining.
+- **50-Minute "1-Hour Goal" Challenge (`REQ-18`):** Tasks and Goals can carry an estimated `60 min` vs. strict `50 min` time-box target (`timebox_minutes = 50`), letting the user launch them directly into the 50-minute timer and track whether they beat the 50-minute clock.
+
 ---
 
 *Last updated: 2026-12-08*
