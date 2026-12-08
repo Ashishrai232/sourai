@@ -1,5 +1,22 @@
 import type {
+  CockpitData,
+  DailyCheckin,
+  DailyCheckinUpsert,
+  FocusSession,
+  FocusSessionCreate,
+  FocusSessionMode,
+  FocusSessionMutationResult,
+  FocusSessionUpdate,
+  GoalStatus,
+  GoalSummary,
+  HabitCreate,
+  HabitLogPayload,
+  HabitsSummary,
+  HabitTimeOfDay,
+  HabitUpdate,
+  HabitWithStats,
   HealthStatus,
+  OfficeSummary,
   Pillar,
   PillarCreate,
   PillarUpdate,
@@ -7,12 +24,23 @@ import type {
   Settings,
   SettingsUpdate,
   SuggestionItem,
+  Task,
+  TaskCreate,
+  TaskFilters,
+  TaskUpdate,
   ThemeMode,
 } from "../types/sourai";
 
 const DEFAULT_ACCENT_HEX = "#6366f1";
 const DEFAULT_ACCENT_RGB = "99 102 241";
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+export function getLocalDateIso(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -114,11 +142,239 @@ export const api = {
     });
   },
 
-  async getSuggestions(section: SectionId): Promise<SuggestionItem[]> {
+  async getSuggestions(
+    section: SectionId,
+    date: string = getLocalDateIso()
+  ): Promise<SuggestionItem[]> {
+    const params = new URLSearchParams({ section, date });
     const res = await request<{ section: SectionId; suggestions: SuggestionItem[] }>(
-      `/api/suggestions?section=${encodeURIComponent(section)}`
+      `/api/suggestions?${params.toString()}`
     );
     return res.suggestions;
+  },
+
+  getCockpit(date: string = getLocalDateIso()): Promise<CockpitData> {
+    const params = new URLSearchParams({ date });
+    return request<CockpitData>(`/api/cockpit?${params.toString()}`);
+  },
+
+  async getGoals(status?: GoalStatus | "all"): Promise<GoalSummary[]> {
+    const params = new URLSearchParams();
+    if (status) {
+      params.set("status", status);
+    }
+    const qs = params.toString();
+    const res = await request<{ goals: GoalSummary[] }>(
+      qs ? `/api/goals?${qs}` : "/api/goals"
+    );
+    return res.goals;
+  },
+
+  async getTasks(filters?: TaskFilters): Promise<Task[]> {
+    const params = new URLSearchParams();
+    if (filters?.status) {
+      params.set("status", filters.status);
+    }
+    if (filters?.pillar_id !== undefined) {
+      params.set("pillar_id", String(filters.pillar_id));
+    }
+    if (filters?.priority) {
+      params.set("priority", filters.priority);
+    }
+    if (filters?.due_date) {
+      params.set("due_date", filters.due_date);
+    }
+    if (filters?.sprint_only) {
+      params.set("sprint_only", "1");
+    }
+    if (filters?.q !== undefined && filters.q.trim() !== "") {
+      params.set("q", filters.q.trim());
+    }
+    if (filters?.sort) {
+      params.set("sort", filters.sort);
+    }
+    const qs = params.toString();
+    const res = await request<{ tasks: Task[] }>(
+      qs ? `/api/tasks?${qs}` : "/api/tasks"
+    );
+    return res.tasks;
+  },
+
+  async createTask(payload: TaskCreate): Promise<Task> {
+    const res = await request<{ task: Task }>("/api/tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.task;
+  },
+
+  async updateTask(id: number, patch: TaskUpdate): Promise<Task> {
+    const res = await request<{ task: Task }>(`/api/tasks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    return res.task;
+  },
+
+  async toggleTask(id: number, date: string = getLocalDateIso()): Promise<Task> {
+    const res = await request<{ task: Task }>(`/api/tasks/${id}/toggle`, {
+      method: "POST",
+      body: JSON.stringify({ date }),
+    });
+    return res.task;
+  },
+
+  deleteTask(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/api/tasks/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  getHabits(
+    date: string = getLocalDateIso(),
+    timeOfDay?: HabitTimeOfDay,
+    includeInactive = false
+  ): Promise<{ date: string; habits: HabitWithStats[]; summary: HabitsSummary }> {
+    const params = new URLSearchParams({ date });
+    if (timeOfDay) {
+      params.set("time_of_day", timeOfDay);
+    }
+    if (includeInactive) {
+      params.set("include_inactive", "1");
+    }
+    return request<{
+      date: string;
+      habits: HabitWithStats[];
+      summary: HabitsSummary;
+    }>(`/api/habits?${params.toString()}`);
+  },
+
+  async createHabit(payload: HabitCreate): Promise<HabitWithStats> {
+    const res = await request<{ habit: HabitWithStats }>("/api/habits", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.habit;
+  },
+
+  async updateHabit(id: number, patch: HabitUpdate): Promise<HabitWithStats> {
+    const res = await request<{ habit: HabitWithStats }>(`/api/habits/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    return res.habit;
+  },
+
+  deleteHabit(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/api/habits/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  async logHabit(
+    id: number,
+    payload: HabitLogPayload = {}
+  ): Promise<HabitWithStats> {
+    const bodyPayload: HabitLogPayload = {
+      date: payload.date ?? getLocalDateIso(),
+      ...payload,
+    };
+    const res = await request<{ habit: HabitWithStats }>(`/api/habits/${id}/log`, {
+      method: "POST",
+      body: JSON.stringify(bodyPayload),
+    });
+    return res.habit;
+  },
+
+  getFocusSessions(params?: {
+    date?: string;
+    mode?: FocusSessionMode;
+    task_id?: number;
+    limit?: number;
+  }): Promise<{ sessions: FocusSession[]; office_summary: OfficeSummary }> {
+    const search = new URLSearchParams();
+    if (params?.date) {
+      search.set("date", params.date);
+    }
+    if (params?.mode) {
+      search.set("mode", params.mode);
+    }
+    if (params?.task_id !== undefined) {
+      search.set("task_id", String(params.task_id));
+    }
+    if (params?.limit !== undefined) {
+      search.set("limit", String(params.limit));
+    }
+    const qs = search.toString();
+    return request<{ sessions: FocusSession[]; office_summary: OfficeSummary }>(
+      qs ? `/api/focus-sessions?${qs}` : "/api/focus-sessions"
+    );
+  },
+
+  createFocusSession(
+    payload: FocusSessionCreate
+  ): Promise<FocusSessionMutationResult> {
+    const bodyPayload: FocusSessionCreate = {
+      session_date: payload.session_date ?? getLocalDateIso(),
+      ...payload,
+    };
+    return request<FocusSessionMutationResult>("/api/focus-sessions", {
+      method: "POST",
+      body: JSON.stringify(bodyPayload),
+    });
+  },
+
+  updateFocusSession(
+    id: number,
+    patch: FocusSessionUpdate
+  ): Promise<FocusSessionMutationResult> {
+    return request<FocusSessionMutationResult>(`/api/focus-sessions/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteFocusSession(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/api/focus-sessions/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  async getOfficeSummary(
+    date: string = getLocalDateIso()
+  ): Promise<OfficeSummary> {
+    const params = new URLSearchParams({ date });
+    const res = await request<{ office_summary: OfficeSummary }>(
+      `/api/focus/office-summary?${params.toString()}`
+    );
+    return res.office_summary;
+  },
+
+  getCheckin(date: string = getLocalDateIso()): Promise<{
+    date: string;
+    checkin: DailyCheckin | null;
+    recent: DailyCheckin[];
+  }> {
+    const params = new URLSearchParams({ date });
+    return request<{
+      date: string;
+      checkin: DailyCheckin | null;
+      recent: DailyCheckin[];
+    }>(`/api/checkins?${params.toString()}`);
+  },
+
+  async upsertCheckin(
+    date: string,
+    payload: DailyCheckinUpsert
+  ): Promise<DailyCheckin> {
+    const res = await request<{ checkin: DailyCheckin }>(
+      `/api/checkins/${encodeURIComponent(date)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.checkin;
   },
 };
 
