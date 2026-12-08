@@ -22,8 +22,8 @@ updated: 2026-12-08T12:27:00+05:30
 
 ### Phase 1: Foundation, Local-First SQLite DB & App Shell
 **Status:** ⬜ Not Started
-**Objective:** Scaffold the React + TypeScript + Vite + Tailwind frontend and local REST API backed by on-disk SQLite (`./data/organizer.db`), plus the responsive navigation shell, dark/light theme, and accent customization.
-**Requirements:** REQ-01, REQ-02, NFR-01, NFR-02
+**Objective:** Scaffold **SOURAI** (React + TypeScript + Vite + Tailwind frontend) and Python 3.12 local REST API backed by versioned on-disk SQLite (`./data/organizer.db`), plus the responsive navigation shell, dark/light theme, accent customization, contextual Suggestion Bar slot, and `./start.sh` unified launcher.
+**Requirements:** REQ-01, REQ-02, REQ-16 (scaffold), NFR-01, NFR-02
 
 ---
 

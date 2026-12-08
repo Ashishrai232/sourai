@@ -30,6 +30,7 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | REQ-13 | Yearly Analytics view: 365-day GitHub-style activity heatmap, 12-month rollup bar chart, and yearly milestones/books totals | SPEC Goal 4 | 4 | Pending |
 | REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Pending |
 | REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Pending |
+| REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | Pending |
 
 ---
 

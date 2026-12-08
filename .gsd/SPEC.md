@@ -5,7 +5,7 @@
 > ⚠️ **Planning Lock**: No code may be written until this spec is marked `FINALIZED`.
 
 ## Vision
-A private, local-first personal organizer and self-grooming command center tailored exclusively to one user. It unifies daily to-dos, morning/afternoon/evening self-grooming routines and habits, an optional linked focus timer, long-term goals, a reading library, and an intentional wishlist ("wants")—all feeding into rich daily, weekly, monthly, and yearly visual progress graphs.
+**SOURAI** — a private, local-first personal organizer and self-grooming command center tailored exclusively to one user. It unifies daily to-dos, morning/afternoon/evening self-grooming routines and habits, an optional linked focus timer, long-term goals, a reading library, an intentional wishlist ("wants"), and a smart per-section Suggestion Bar—all feeding into rich daily, weekly, monthly, and yearly visual progress graphs.
 
 ## Goals
 1. **Unified Personal Cockpit** — Manage daily to-dos, self-grooming routines (Morning/Afternoon/Evening), daily mood/energy check-ins, and an optional linked Focus Timer (Pomodoro & custom) in one frictionless view.
