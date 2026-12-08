@@ -25,9 +25,14 @@ from backend.db import (
     resolve_db_path,
     utc_now_iso,
 )
+from backend.routes_cockpit import dispatch_cockpit_route
 from backend.suggestions import VALID_SECTIONS, get_suggestions
+from backend.validation import (
+    BadRequestError as _BadRequestError,
+    is_strict_int as _is_strict_int,
+    validate_hex_color as _validate_hex_color,
+)
 
-_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _PILLAR_ID_RE = re.compile(r"^/api/pillars/(\d+)$")
 _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9]+")
 
@@ -39,40 +44,11 @@ _SETTINGS_EDITABLE_FIELDS = frozenset(
         "office_target_hours",
         "office_work_minutes",
         "office_break_minutes",
+        "office_notifications_enabled",
     }
 )
 _SETTINGS_READONLY_FIELDS = frozenset({"id", "app_name", "created_at", "updated_at"})
 _MAX_BODY_BYTES = 1_048_576
-
-
-class _BadRequestError(Exception):
-    """Raised when incoming JSON or query/body validation fails."""
-
-    def __init__(self, error: str, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.error = error
-        self.message = message
-        self.status = status
-
-
-def _is_strict_int(value: Any) -> bool:
-    """Return True if value is an integer and NOT a bool."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _validate_hex_color(value: Any, field_name: str = "color") -> str:
-    """Validate #RRGGBB string and return normalized lowercase hex."""
-    if not isinstance(value, str):
-        raise _BadRequestError(
-            "validation_error", f"Field '{field_name}' must be a #RRGGBB hex string."
-        )
-    cleaned = value.strip()
-    if not _HEX_COLOR_RE.match(cleaned):
-        raise _BadRequestError(
-            "validation_error",
-            f"Field '{field_name}' must match #RRGGBB (e.g. #6366f1).",
-        )
-    return cleaned.lower()
 
 
 def _serialize_settings(row: sqlite3.Row) -> dict[str, Any]:
@@ -86,6 +62,7 @@ def _serialize_settings(row: sqlite3.Row) -> dict[str, Any]:
         "office_target_hours": int(row["office_target_hours"]),
         "office_work_minutes": int(row["office_work_minutes"]),
         "office_break_minutes": int(row["office_break_minutes"]),
+        "office_notifications_enabled": bool(row["office_notifications_enabled"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -154,6 +131,15 @@ def _validate_settings_patch(payload: dict[str, Any]) -> dict[str, Any]:
                 "validation_error", "Field 'sidebar_collapsed' must be a boolean."
             )
         updates["sidebar_collapsed"] = 1 if val else 0
+
+    if "office_notifications_enabled" in payload:
+        val = payload["office_notifications_enabled"]
+        if not isinstance(val, bool):
+            raise _BadRequestError(
+                "validation_error",
+                "Field 'office_notifications_enabled' must be a boolean.",
+            )
+        updates["office_notifications_enabled"] = 1 if val else 0
 
     int_ranges = {
         "office_target_hours": (1, 16),
@@ -239,10 +225,12 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
         """Send a structured JSON error response."""
         self._send_json(status, {"error": error, "message": message})
 
-    def _read_json_body(self) -> dict[str, Any]:
+    def _read_json_body(self, allow_empty: bool = False) -> dict[str, Any]:
         """Read and validate a UTF-8 JSON object request body."""
         raw_length = self.headers.get("Content-Length")
         if raw_length is None:
+            if allow_empty:
+                return {}
             raise _BadRequestError(
                 "invalid_json", "Request body is required with Content-Length."
             )
@@ -252,6 +240,9 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
             raise _BadRequestError(
                 "invalid_json", "Invalid Content-Length header."
             ) from exc
+
+        if length == 0 and allow_empty:
+            return {}
 
         if length <= 0 or length > _MAX_BODY_BYTES:
             raise _BadRequestError(
@@ -348,6 +339,9 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/suggestions" and method == "GET":
                     self._handle_get_suggestions(conn, query)
+                    return
+
+                if dispatch_cockpit_route(self, conn, method, path, query):
                     return
 
             self._send_error_json(404, "not_found", "Endpoint not found.")
