@@ -1,0 +1,475 @@
+"""Integration tests for SQLite migrations, seeding, REST API, and restart durability."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from backend.db import get_connection, init_db
+from backend.server import SouraiHTTPServer, create_app_server
+from backend.suggestions import VALID_SECTIONS
+
+EXPECTED_CORE_TABLES = {
+    "settings",
+    "pillars",
+    "goals",
+    "milestones",
+    "tasks",
+    "habits",
+    "habit_logs",
+    "focus_sessions",
+    "books",
+    "wants",
+    "daily_checkins",
+}
+
+EXPECTED_INDEXES = {
+    "idx_tasks_due_date",
+    "idx_tasks_scheduled_date",
+    "idx_tasks_completed_date",
+    "idx_habit_logs_log_date",
+    "idx_focus_sessions_session_date",
+    "idx_books_status",
+    "idx_books_completed_date",
+    "idx_wants_status",
+    "idx_daily_checkins_date",
+}
+
+
+class _HTTPTestClient:
+    """Thin urllib wrapper against a live ephemeral SouraiHTTPServer."""
+
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        raw_bytes: bytes | None = None,
+    ) -> tuple[int, dict[str, Any], dict[str, str]]:
+        data: bytes | None = None
+        headers: dict[str, str] = {}
+        if raw_bytes is not None:
+            data = raw_bytes
+            headers["Content-Type"] = "application/json"
+        elif body is not None:
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+
+        req = urllib.request.Request(
+            f"{self.base_url}{path}",
+            data=data,
+            headers=headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                raw = resp.read().decode("utf-8")
+                parsed = json.loads(raw) if raw else {}
+                return resp.status, parsed, dict(resp.headers.items())
+        except urllib.error.HTTPError as err:
+            raw = err.read().decode("utf-8")
+            parsed = json.loads(raw) if raw else {}
+            resp_headers = dict(err.headers.items()) if err.headers else {}
+            return err.code, parsed, resp_headers
+
+
+def _start_test_server(
+    db_path: Path,
+) -> tuple[SouraiHTTPServer, threading.Thread, _HTTPTestClient]:
+    server = create_app_server("127.0.0.1", 0, db_path=db_path, quiet=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    client = _HTTPTestClient(f"http://127.0.0.1:{port}")
+    return server, thread, client
+
+
+class TestSchemaAndMigrations(unittest.TestCase):
+    """Verify on-disk SQLite initialization, versioned migrations, and durability."""
+
+    def setUp(self) -> None:
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        self.db_path = Path(self.tmp_dir.name) / "organizer.db"
+
+    def test_initial_migration_creates_tables_indexes_and_pragmas(self) -> None:
+        version = init_db(self.db_path)
+        self.assertEqual(version, 1)
+        self.assertTrue(self.db_path.is_file())
+
+        conn = get_connection(self.db_path)
+        self.addCleanup(conn.close)
+
+        fk = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+        self.assertEqual(fk, 1)
+
+        journal = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        self.assertEqual(journal, "wal")
+
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        self.assertIn("schema_migrations", tables)
+        self.assertTrue(EXPECTED_CORE_TABLES.issubset(tables))
+
+        indexes = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            ).fetchall()
+        }
+        self.assertTrue(EXPECTED_INDEXES.issubset(indexes))
+
+        migrations = conn.execute(
+            "SELECT version, name FROM schema_migrations"
+        ).fetchall()
+        self.assertEqual(len(migrations), 1)
+        self.assertEqual(migrations[0]["version"], 1)
+        self.assertEqual(migrations[0]["name"], "001_initial_schema.sql")
+
+        pillars_count = conn.execute("SELECT COUNT(*) FROM pillars").fetchone()[0]
+        self.assertEqual(pillars_count, 5)
+
+    def test_init_db_is_idempotent_and_preserves_deleted_pillars(self) -> None:
+        self.assertEqual(init_db(self.db_path), 1)
+        self.assertEqual(init_db(self.db_path), 1)
+
+        conn = get_connection(self.db_path)
+        try:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM pillars").fetchone()[0], 5
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 1
+            )
+            with conn:
+                conn.execute(
+                    "DELETE FROM pillars WHERE slug = ?", ("environment-lifestyle",)
+                )
+        finally:
+            conn.close()
+
+        # Simulate server restart / re-initialization
+        self.assertEqual(init_db(self.db_path), 1)
+        conn = get_connection(self.db_path)
+        try:
+            slugs = [
+                row["slug"]
+                for row in conn.execute(
+                    "SELECT slug FROM pillars ORDER BY sort_order ASC"
+                ).fetchall()
+            ]
+            self.assertEqual(len(slugs), 4)
+            self.assertNotIn("environment-lifestyle", slugs)
+        finally:
+            conn.close()
+
+    def test_foreign_key_cascade_and_set_null_constraints(self) -> None:
+        init_db(self.db_path)
+        conn = get_connection(self.db_path)
+        self.addCleanup(conn.close)
+
+        pillar_id = conn.execute(
+            "SELECT id FROM pillars ORDER BY id ASC LIMIT 1"
+        ).fetchone()["id"]
+        now = "2026-12-08T12:00:00Z"
+
+        with conn:
+            goal_cur = conn.execute(
+                """
+                INSERT INTO goals (title, pillar_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                ("Read 12 books", pillar_id, now, now),
+            )
+            goal_id = goal_cur.lastrowid
+            conn.execute(
+                """
+                INSERT INTO milestones (goal_id, title, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (goal_id, "Finish book 1", now, now),
+            )
+            conn.execute(
+                """
+                INSERT INTO tasks (title, pillar_id, goal_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                ("Read 20 pages", pillar_id, goal_id, now, now),
+            )
+
+        with conn:
+            conn.execute("DELETE FROM pillars WHERE id = ?", (pillar_id,))
+
+        task_row = conn.execute(
+            "SELECT pillar_id, goal_id FROM tasks LIMIT 1"
+        ).fetchone()
+        self.assertIsNone(task_row["pillar_id"])
+        self.assertEqual(task_row["goal_id"], goal_id)
+
+        with conn:
+            conn.execute("DELETE FROM goals WHERE id = ?", (goal_id,))
+
+        self.assertEqual(
+            conn.execute("SELECT COUNT(*) FROM milestones").fetchone()[0], 0
+        )
+        task_after = conn.execute("SELECT goal_id FROM tasks LIMIT 1").fetchone()
+        self.assertIsNone(task_after["goal_id"])
+
+
+class TestRestApiAndPersistence(unittest.TestCase):
+    """Verify live ThreadingHTTPServer endpoints, validation, and restart durability."""
+
+    def setUp(self) -> None:
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        self.db_path = Path(self.tmp_dir.name) / "api_test.db"
+        self.server, self.thread, self.client = _start_test_server(self.db_path)
+        self.addCleanup(self._stop_server)
+
+    def _stop_server(self) -> None:
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+            self.thread.join(timeout=2)
+            self.server = None  # type: ignore[assignment]
+
+    def test_health_endpoint(self) -> None:
+        status, data, headers = self.client.request("GET", "/api/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["app"], "SOURAI")
+        self.assertEqual(data["schema_version"], 1)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), "*")
+        self.assertTrue(EXPECTED_CORE_TABLES.issubset(set(data["tables"])))
+
+    def test_cors_preflight_and_unknown_routes(self) -> None:
+        status, _, headers = self.client.request("OPTIONS", "/api/settings")
+        self.assertEqual(status, 204)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), "*")
+
+        status_404, err_404, _ = self.client.request("GET", "/api/does-not-exist")
+        self.assertEqual(status_404, 404)
+        self.assertEqual(err_404["error"], "not_found")
+
+    def test_settings_validation_and_restart_persistence(self) -> None:
+        status, defaults, _ = self.client.request("GET", "/api/settings")
+        self.assertEqual(status, 200)
+        self.assertEqual(defaults["app_name"], "SOURAI")
+        self.assertEqual(defaults["theme"], "dark")
+        self.assertEqual(defaults["accent_color"], "#6366f1")
+        self.assertIs(defaults["sidebar_collapsed"], False)
+        self.assertEqual(defaults["office_target_hours"], 5)
+        self.assertEqual(defaults["office_work_minutes"], 50)
+        self.assertEqual(defaults["office_break_minutes"], 10)
+
+        invalid_payloads = [
+            {"theme": "neon"},
+            {"accent_color": "red"},
+            {"accent_color": "#12345z"},
+            {"sidebar_collapsed": "yes"},
+            {"office_target_hours": True},
+            {"office_target_hours": 0},
+            {"office_target_hours": 17},
+            {"office_work_minutes": 4},
+            {"office_break_minutes": 61},
+            {},
+            {"unknown_field": 123},
+        ]
+        for bad in invalid_payloads:
+            code, err, _ = self.client.request("PATCH", "/api/settings", body=bad)
+            self.assertEqual(code, 400, f"Expected 400 for {bad}, got {code}: {err}")
+            self.assertEqual(err["error"], "validation_error")
+
+        code_json, err_json, _ = self.client.request(
+            "PATCH", "/api/settings", raw_bytes=b"{not-json"
+        )
+        self.assertEqual(code_json, 400)
+        self.assertEqual(err_json["error"], "invalid_json")
+
+        code_ok, updated, _ = self.client.request(
+            "PATCH",
+            "/api/settings",
+            body={
+                "theme": "light",
+                "accent_color": "#10B981",
+                "sidebar_collapsed": True,
+                "office_target_hours": 6,
+            },
+        )
+        self.assertEqual(code_ok, 200)
+        self.assertEqual(updated["theme"], "light")
+        self.assertEqual(updated["accent_color"], "#10b981")
+        self.assertIs(updated["sidebar_collapsed"], True)
+        self.assertEqual(updated["office_target_hours"], 6)
+
+        # Restart server completely against the same SQLite DB file
+        self._stop_server()
+        self.server, self.thread, self.client = _start_test_server(self.db_path)
+
+        status_after, persisted, _ = self.client.request("GET", "/api/settings")
+        self.assertEqual(status_after, 200)
+        self.assertEqual(persisted["theme"], "light")
+        self.assertEqual(persisted["accent_color"], "#10b981")
+        self.assertIs(persisted["sidebar_collapsed"], True)
+        self.assertEqual(persisted["office_target_hours"], 6)
+
+        # Verify PUT works cleanly too
+        code_put, put_res, _ = self.client.request(
+            "PUT",
+            "/api/settings",
+            body={"office_work_minutes": 45, "office_break_minutes": 15},
+        )
+        self.assertEqual(code_put, 200)
+        self.assertEqual(put_res["office_work_minutes"], 45)
+        self.assertEqual(put_res["office_break_minutes"], 15)
+
+    def test_pillars_crud_validation_and_last_pillar_guard(self) -> None:
+        status, body, _ = self.client.request("GET", "/api/pillars")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["pillars"]), 5)
+        self.assertEqual(body["pillars"][0]["name"], "Self-Grooming & Style")
+
+        # Create 6th pillar
+        code_create, created, _ = self.client.request(
+            "POST",
+            "/api/pillars",
+            body={
+                "name": "Creative Writing",
+                "color": "#EC4899",
+                "icon": "pen-tool",
+            },
+        )
+        self.assertEqual(code_create, 201)
+        new_pillar = created["pillar"]
+        self.assertEqual(new_pillar["name"], "Creative Writing")
+        self.assertEqual(new_pillar["slug"], "creative-writing")
+        self.assertEqual(new_pillar["color"], "#ec4899")
+        self.assertEqual(new_pillar["sort_order"], 6)
+        self.assertIs(new_pillar["is_active"], True)
+
+        # Duplicate name conflict (including case-insensitive check)
+        code_dup, err_dup, _ = self.client.request(
+            "POST", "/api/pillars", body={"name": "creative writing"}
+        )
+        self.assertEqual(code_dup, 409)
+        self.assertEqual(err_dup["error"], "conflict")
+
+        # Invalid hex color / blank name
+        code_bad_color, _, _ = self.client.request(
+            "POST", "/api/pillars", body={"name": "Music", "color": "blue"}
+        )
+        self.assertEqual(code_bad_color, 400)
+        code_blank, _, _ = self.client.request(
+            "POST", "/api/pillars", body={"name": "   "}
+        )
+        self.assertEqual(code_blank, 400)
+
+        # Patch pillar
+        pid = new_pillar["id"]
+        code_patch, patched, _ = self.client.request(
+            "PATCH",
+            f"/api/pillars/{pid}",
+            body={"name": "Deep Writing", "color": "#8B5CF6", "is_active": False},
+        )
+        self.assertEqual(code_patch, 200)
+        self.assertEqual(patched["pillar"]["name"], "Deep Writing")
+        self.assertEqual(patched["pillar"]["color"], "#8b5cf6")
+        self.assertIs(patched["pillar"]["is_active"], False)
+
+        # Active-only default excludes inactive; include_inactive=1 includes it
+        _, active_only, _ = self.client.request("GET", "/api/pillars")
+        self.assertEqual(len(active_only["pillars"]), 5)
+        _, all_pillars, _ = self.client.request(
+            "GET", "/api/pillars?include_inactive=1"
+        )
+        self.assertEqual(len(all_pillars["pillars"]), 6)
+
+        # Nonexistent pillar -> 404
+        code_missing, _, _ = self.client.request(
+            "PATCH", "/api/pillars/999999", body={"name": "Nope"}
+        )
+        self.assertEqual(code_missing, 404)
+
+        # Delete newly created pillar -> 200
+        code_del, del_body, _ = self.client.request("DELETE", f"/api/pillars/{pid}")
+        self.assertEqual(code_del, 200)
+        self.assertIs(del_body["deleted"], True)
+        self.assertEqual(del_body["id"], pid)
+
+        # Delete 4 of the 5 remaining pillars, then verify guard prevents deleting the last one
+        _, remaining_res, _ = self.client.request("GET", "/api/pillars")
+        remaining = remaining_res["pillars"]
+        for pillar in remaining[:-1]:
+            c_del, _, _ = self.client.request(
+                "DELETE", f"/api/pillars/{pillar['id']}"
+            )
+            self.assertEqual(c_del, 200)
+
+        last_id = remaining[-1]["id"]
+        code_last_del, err_last_del, _ = self.client.request(
+            "DELETE", f"/api/pillars/{last_id}"
+        )
+        self.assertEqual(code_last_del, 400)
+        self.assertEqual(err_last_del["error"], "validation_error")
+
+        code_last_disable, err_last_disable, _ = self.client.request(
+            "PATCH", f"/api/pillars/{last_id}", body={"is_active": False}
+        )
+        self.assertEqual(code_last_disable, 400)
+        self.assertEqual(err_last_disable["error"], "validation_error")
+
+        # Restart server and verify deleted default pillars were NOT resurrected
+        self._stop_server()
+        self.server, self.thread, self.client = _start_test_server(self.db_path)
+        _, after_restart, _ = self.client.request(
+            "GET", "/api/pillars?include_inactive=1"
+        )
+        self.assertEqual(len(after_restart["pillars"]), 1)
+        self.assertEqual(after_restart["pillars"][0]["id"], last_id)
+
+    def test_suggestions_across_all_sections_and_invalid_section(self) -> None:
+        required_keys = {
+            "id",
+            "section",
+            "title",
+            "description",
+            "badge",
+            "priority",
+            "action_label",
+            "action_section",
+        }
+        for section in VALID_SECTIONS:
+            code, body, _ = self.client.request(
+                "GET", f"/api/suggestions?section={section}"
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(body["section"], section)
+            items = body["suggestions"]
+            self.assertGreaterEqual(len(items), 2)
+            for item in items:
+                self.assertTrue(required_keys.issubset(item.keys()))
+                self.assertEqual(item["section"], section)
+                self.assertIn(item["action_section"], VALID_SECTIONS)
+
+        code_invalid, err_invalid, _ = self.client.request(
+            "GET", "/api/suggestions?section=invalid"
+        )
+        self.assertEqual(code_invalid, 400)
+        self.assertEqual(err_invalid["error"], "validation_error")
+
+
+if __name__ == "__main__":
+    unittest.main()
