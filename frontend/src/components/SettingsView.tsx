@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AlertCircle,
+  Bell,
   Check,
   Clock,
   Database,
@@ -84,6 +85,9 @@ export function SettingsView({
   );
   const [cadenceError, setCadenceError] = useState<string | null>(null);
   const [cadenceSaved, setCadenceSaved] = useState<boolean>(false);
+  const [togglingNotifications, setTogglingNotifications] =
+    useState<boolean>(false);
+  const [notificationNote, setNotificationNote] = useState<string | null>(null);
 
   const [newPillarName, setNewPillarName] = useState<string>("");
   const [newPillarColor, setNewPillarColor] = useState<string>("#6366f1");
@@ -176,6 +180,47 @@ export function SettingsView({
       setCadenceError(
         extractErrorMessage(err, "Failed to save Office 50-10 settings.")
       );
+    }
+  };
+
+  const handleToggleOfficeNotifications = async (nextVal: boolean) => {
+    setCadenceError(null);
+    setNotificationNote(null);
+    setTogglingNotifications(true);
+    try {
+      let permissionStatus: NotificationPermission | "unsupported" =
+        "unsupported";
+      if (typeof window !== "undefined" && "Notification" in window) {
+        permissionStatus = window.Notification.permission;
+        if (nextVal && permissionStatus === "default") {
+          permissionStatus = await window.Notification.requestPermission();
+        }
+      }
+      await onUpdateSettings({ office_notifications_enabled: nextVal });
+      if (nextVal) {
+        if (permissionStatus === "denied") {
+          setNotificationNote(
+            "Saved to SQLite. Browser permission is blocked — in-app Office reminders stay active."
+          );
+        } else if (permissionStatus === "unsupported") {
+          setNotificationNote(
+            "Saved to SQLite. Browser Notification API is unavailable here — in-app reminders stay active."
+          );
+        } else {
+          setNotificationNote("Office 50-10 browser reminders enabled.");
+        }
+      } else {
+        setNotificationNote("Office 50-10 browser reminders disabled.");
+      }
+    } catch (err) {
+      setCadenceError(
+        extractErrorMessage(
+          err,
+          "Failed to update Office notification setting."
+        )
+      );
+    } finally {
+      setTogglingNotifications(false);
     }
   };
 
@@ -558,6 +603,42 @@ export function SettingsView({
                 </button>
               </div>
             </form>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-surface-850/70 px-3.5 py-3 space-y-1.5">
+              <label
+                htmlFor="office-notifications-toggle"
+                className="flex items-start gap-2.5 cursor-pointer select-none"
+              >
+                <input
+                  id="office-notifications-toggle"
+                  type="checkbox"
+                  checked={settings?.office_notifications_enabled ?? false}
+                  disabled={savingSettings || togglingNotifications}
+                  onChange={(e) =>
+                    void handleToggleOfficeNotifications(e.target.checked)
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-accent"
+                />
+                <span className="flex-1 min-w-0">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-slate-800 dark:text-slate-100">
+                    <Bell className="h-3.5 w-3.5 text-accent shrink-0" />
+                    <span>
+                      Enable Browser Notification reminders (Office 50-10 cycles
+                      &amp; daily target)
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
+                    Sends desktop alerts on work/break transitions and when
+                    behind your daily Office target.
+                  </span>
+                </span>
+              </label>
+              {notificationNote && (
+                <p className="text-[11px] font-medium text-accent pl-6">
+                  {notificationNote}
+                </p>
+              )}
+            </div>
           </div>
         </section>
       </div>

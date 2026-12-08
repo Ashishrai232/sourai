@@ -83,6 +83,9 @@ export interface AppShellProps {
   officeTargetHours?: number;
   officeWorkMinutes?: number;
   officeBreakMinutes?: number;
+  officeCompletedCycles?: number;
+  officeProgressPct?: number;
+  onClickOfficeBadge?: () => void;
   children: React.ReactNode;
 }
 
@@ -119,6 +122,9 @@ export function AppShell({
   officeTargetHours = 5,
   officeWorkMinutes = 50,
   officeBreakMinutes = 10,
+  officeCompletedCycles,
+  officeProgressPct,
+  onClickOfficeBadge,
   children,
 }: AppShellProps) {
   const currentMeta =
@@ -261,16 +267,38 @@ export function AppShell({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <div
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-surface-900 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums"
-                title={`Office ${officeWorkMinutes}-${officeBreakMinutes} rule · ${officeTargetHours}h daily target`}
+              <button
+                type="button"
+                onClick={onClickOfficeBadge ?? (() => onSelectSection("today"))}
+                className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium tabular-nums transition-colors ${
+                  officeCompletedCycles !== undefined &&
+                  officeCompletedCycles >= officeTargetHours
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                    : officeCompletedCycles !== undefined &&
+                        officeCompletedCycles > 0
+                      ? "border-accent/35 bg-accent/10 text-accent hover:bg-accent/15"
+                      : "border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-surface-900 text-slate-700 dark:text-slate-300 hover:border-accent/40 hover:text-accent"
+                }`}
+                title={
+                  officeCompletedCycles !== undefined
+                    ? `Office ${officeWorkMinutes}-${officeBreakMinutes} · ${officeCompletedCycles}/${officeTargetHours}h (${officeProgressPct ?? 0}%)`
+                    : `Office ${officeWorkMinutes}-${officeBreakMinutes} rule · ${officeTargetHours}h daily target`
+                }
               >
-                <Clock className="h-3.5 w-3.5 text-accent" />
+                <Clock
+                  className={`h-3.5 w-3.5 ${
+                    officeCompletedCycles !== undefined &&
+                    officeCompletedCycles >= officeTargetHours
+                      ? "text-emerald-500"
+                      : "text-accent"
+                  }`}
+                />
                 <span>
-                  Office {officeWorkMinutes}-{officeBreakMinutes} ·{" "}
-                  {officeTargetHours}h/day
+                  {officeCompletedCycles !== undefined
+                    ? `Office ${officeWorkMinutes}-${officeBreakMinutes} · ${officeCompletedCycles}/${officeTargetHours}h`
+                    : `Office ${officeWorkMinutes}-${officeBreakMinutes} · ${officeTargetHours}h/day`}
                 </span>
-              </div>
+              </button>
 
               <button
                 type="button"

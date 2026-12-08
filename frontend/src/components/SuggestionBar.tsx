@@ -14,6 +14,7 @@ export interface SuggestionBarProps {
   suggestions: SuggestionItem[];
   loading: boolean;
   onAction: (targetSection: SectionId) => void;
+  onActionItem?: (item: SuggestionItem) => void;
 }
 
 const SECTION_LABELS: Record<SectionId, string> = {
@@ -40,6 +41,7 @@ export function SuggestionBar({
   suggestions,
   loading,
   onAction,
+  onActionItem,
 }: SuggestionBarProps) {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [offset, setOffset] = useState<number>(0);
@@ -203,7 +205,11 @@ export function SuggestionBar({
               <div className="pt-0.5">
                 <button
                   type="button"
-                  onClick={() => onAction(item.action_section)}
+                  onClick={() =>
+                    onActionItem
+                      ? onActionItem(item)
+                      : onAction(item.action_section)
+                  }
                   className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                 >
                   <span>{item.action_label}</span>
