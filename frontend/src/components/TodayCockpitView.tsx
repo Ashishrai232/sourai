@@ -1,0 +1,391 @@
+import type React from "react";
+import {
+  BatteryCharging,
+  Briefcase,
+  CheckCircle2,
+  HeartHandshake,
+  Zap,
+} from "lucide-react";
+import type { FocusTimerController } from "../hooks/useFocusTimer";
+import type {
+  CockpitData,
+  DailyCheckin,
+  DailyCheckinUpsert,
+  GoalSummary,
+  HabitLogStatus,
+  Pillar,
+  Settings,
+  TaskCreate,
+  TaskUpdate,
+} from "../types/sourai";
+import { DailyCheckinCard } from "./DailyCheckinCard";
+import { FocusTimerPanel } from "./FocusTimerPanel";
+import { TodayRoutinesCard } from "./TodayRoutinesCard";
+import { TodoPanel } from "./TodoPanel";
+
+export interface TodayCockpitViewProps {
+  cockpit: CockpitData | null;
+  loading: boolean;
+  date: string;
+  pillars: Pillar[];
+  goals: GoalSummary[];
+  settings: Settings | null;
+  recentCheckins: DailyCheckin[];
+  timer: FocusTimerController;
+  busyHabitId: number | null;
+  savingCheckin: boolean;
+  checkinSectionRef?: React.RefObject<HTMLDivElement>;
+  onCreateTask: (payload: TaskCreate) => Promise<void>;
+  onUpdateTask: (id: number, patch: TaskUpdate) => Promise<void>;
+  onToggleTask: (id: number) => Promise<void>;
+  onDeleteTask: (id: number) => Promise<void>;
+  onToggleHabit: (habitId: number, status?: HabitLogStatus) => Promise<void>;
+  onOpenHabits: () => void;
+  onSaveCheckin: (payload: DailyCheckinUpsert) => Promise<void>;
+  onToggleBrowserNotifications: (enabled: boolean) => Promise<void>;
+  onDeleteSession?: (sessionId: number) => Promise<void>;
+  onNavigateSettings: () => void;
+}
+
+function clampPct(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+export function TodayCockpitView({
+  cockpit,
+  loading,
+  date,
+  pillars,
+  goals,
+  settings,
+  recentCheckins,
+  timer,
+  busyHabitId,
+  savingCheckin,
+  checkinSectionRef,
+  onCreateTask,
+  onUpdateTask,
+  onToggleTask,
+  onDeleteTask,
+  onToggleHabit,
+  onOpenHabits,
+  onSaveCheckin,
+  onToggleBrowserNotifications,
+  onDeleteSession,
+  onNavigateSettings,
+}: TodayCockpitViewProps) {
+  if (loading && !cockpit) {
+    return (
+      <div
+        className="space-y-5"
+        aria-busy="true"
+        aria-label="Loading Today Cockpit"
+      >
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((slot) => (
+            <div
+              key={slot}
+              className="h-28 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 animate-pulse"
+            >
+              <div className="h-3 w-24 rounded bg-slate-200 dark:bg-slate-800 mb-3" />
+              <div className="h-6 w-20 rounded bg-slate-200 dark:bg-slate-800 mb-3" />
+              <div className="h-2 w-full rounded bg-slate-200 dark:bg-slate-800" />
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="h-72 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 animate-pulse" />
+            <div className="h-80 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 animate-pulse" />
+          </div>
+          <div className="lg:col-span-5 space-y-5">
+            <div className="h-72 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 animate-pulse" />
+            <div className="h-64 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 animate-pulse" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const score = cockpit?.score ?? {
+    completed_items: 0,
+    total_items: 0,
+    score_pct: 0,
+    tasks_completed_today: 0,
+    tasks_open: 0,
+    habits_completed_today: 0,
+    habits_total: 0,
+    sprints_beaten_today: 0,
+    focus_minutes_today: 0,
+  };
+
+  const targetHours = settings?.office_target_hours ?? 5;
+  const workMinutes = settings?.office_work_minutes ?? 50;
+  const breakMinutes = settings?.office_break_minutes ?? 10;
+
+  const officeSummary = cockpit?.office_summary ?? {
+    date,
+    target_hours: targetHours,
+    work_minutes: workMinutes,
+    break_minutes: breakMinutes,
+    notifications_enabled: settings?.office_notifications_enabled ?? false,
+    completed_cycles: 0,
+    target_cycles: targetHours,
+    target_work_minutes: targetHours * workMinutes,
+    logged_work_seconds: 0,
+    logged_work_minutes: 0,
+    equivalent_office_hours: 0,
+    remaining_cycles: targetHours,
+    remaining_work_minutes: targetHours * workMinutes,
+    progress_pct: 0,
+    is_target_met: false,
+    reminder_level: "active" as const,
+    reminder_message: `${targetHours} office cycles remaining today.`,
+  };
+
+  const tasks = cockpit?.tasks ?? [];
+  const habits = cockpit?.habits ?? [];
+  const habitsSummary = cockpit?.habits_summary ?? null;
+  const checkin = cockpit?.checkin ?? null;
+  const recentSessions = cockpit?.recent_sessions ?? [];
+
+  const scorePct = clampPct(score.score_pct);
+  const officePct = clampPct(officeSummary.progress_pct);
+
+  const handleJumpToCheckin = () => {
+    checkinSectionRef?.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* F-pattern Top Summary Strip */}
+      <section
+        aria-label="Today Cockpit Summary Metrics"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        {/* Card 1 — Today's Score */}
+        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Today&apos;s Score
+            </span>
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                {scorePct}%
+              </span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                {score.completed_items}/{score.total_items} items
+              </span>
+            </div>
+
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-surface-850">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  scorePct >= 100 && score.total_items > 0
+                    ? "bg-emerald-500"
+                    : "bg-accent"
+                }`}
+                style={{ width: `${scorePct}%` }}
+              />
+            </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {score.tasks_completed_today} tasks · {score.habits_completed_today}{" "}
+              routines
+            </p>
+          </div>
+        </article>
+
+        {/* Card 2 — Office 50-10 Target */}
+        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Office {officeSummary.work_minutes}-{officeSummary.break_minutes}{" "}
+              Target
+            </span>
+            <Briefcase className="h-4 w-4 shrink-0 text-accent" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                {officeSummary.completed_cycles} / {officeSummary.target_cycles}h
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  officeSummary.is_target_met
+                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : officeSummary.reminder_level === "behind"
+                      ? "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "border-accent/25 bg-accent/10 text-accent"
+                }`}
+              >
+                {officeSummary.is_target_met
+                  ? "Target Met"
+                  : `${officeSummary.remaining_cycles} left`}
+              </span>
+            </div>
+
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-surface-850">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  officeSummary.is_target_met ? "bg-emerald-500" : "bg-accent"
+                }`}
+                style={{ width: `${officePct}%` }}
+              />
+            </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {officeSummary.logged_work_minutes}m /{" "}
+              {officeSummary.target_work_minutes}m logged ({officePct}%)
+            </p>
+          </div>
+        </article>
+
+        {/* Card 3 — Focus & 50m Sprints */}
+        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Focus &amp; 50m Sprints
+            </span>
+            <Zap className="h-4 w-4 shrink-0 text-accent" />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                {score.focus_minutes_today}m
+              </span>
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                {score.sprints_beaten_today} beaten
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              {score.sprints_beaten_today} beat-the-clock{" "}
+              {score.sprints_beaten_today === 1 ? "sprint" : "sprints"} won
+            </p>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {score.tasks_open} open {score.tasks_open === 1 ? "task" : "tasks"}{" "}
+              in queue
+            </p>
+          </div>
+        </article>
+
+        {/* Card 4 — Mood & Energy */}
+        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Mood &amp; Energy
+            </span>
+            <div className="flex items-center gap-1 text-accent">
+              <HeartHandshake className="h-4 w-4" />
+              <BatteryCharging className="h-4 w-4" />
+            </div>
+          </div>
+
+          {checkin ? (
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                  {checkin.mood_score}/5 · {checkin.energy_score}/5
+                </span>
+                <span className="rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                  Logged
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                {checkin.reflection.trim()
+                  ? checkin.reflection
+                  : `Checked in for ${date}`}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Mood {checkin.mood_score} · Energy {checkin.energy_score}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleJumpToCheckin}
+                className="text-left text-lg font-bold tracking-tight text-accent hover:underline focus:outline-none"
+              >
+                Tap to check in
+              </button>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Log your 1-tap mood &amp; energy score for {date}.
+              </p>
+            </div>
+          )}
+        </article>
+      </section>
+
+      {/* Responsive 2-Column F-Pattern Execution Grid */}
+      <div className="grid gap-5 lg:grid-cols-12 items-start">
+        {/* Left/Primary Column: Focus Timer + To-Dos */}
+        <div className="lg:col-span-7 space-y-5 min-w-0">
+          <FocusTimerPanel
+            timer={timer}
+            settings={settings}
+            officeSummary={officeSummary}
+            tasks={tasks}
+            goals={goals}
+            recentSessions={recentSessions}
+            onToggleBrowserNotifications={onToggleBrowserNotifications}
+            onDeleteSession={onDeleteSession}
+            onNavigateSettings={onNavigateSettings}
+          />
+
+          <TodoPanel
+            tasks={tasks}
+            pillars={pillars}
+            goals={goals}
+            todayDate={date}
+            activeTimerTaskId={
+              timer.status !== "idle" ? timer.linkedTaskId : null
+            }
+            onCreateTask={onCreateTask}
+            onUpdateTask={onUpdateTask}
+            onToggleTask={onToggleTask}
+            onDeleteTask={onDeleteTask}
+            onLaunchSprint={timer.startTaskSprint}
+            onLaunchFocus={timer.startTaskFocus}
+          />
+        </div>
+
+        {/* Right/Secondary Column: Self-Grooming Routines + Daily Check-in */}
+        <div className="lg:col-span-5 space-y-5 min-w-0">
+          <TodayRoutinesCard
+            habits={habits}
+            summary={habitsSummary}
+            busyHabitId={busyHabitId}
+            onToggleHabit={onToggleHabit}
+            onOpenHabits={onOpenHabits}
+          />
+
+          <div ref={checkinSectionRef}>
+            <DailyCheckinCard
+              date={date}
+              checkin={checkin}
+              recentCheckins={recentCheckins}
+              saving={savingCheckin}
+              onSaveCheckin={onSaveCheckin}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
