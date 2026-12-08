@@ -6,8 +6,8 @@ updated: 2026-12-08T12:27:00+05:30
 
 # Roadmap
 
-> **Current Phase:** 1 - Foundation & Local-First Data Layer (Ready to plan)
-> **Status:** Planning
+> **Current Phase:** 2 - Today Cockpit, To-Dos, Self-Grooming Habits & Focus Timer
+> **Status:** Phase 1 Complete & Verified; Ready to plan Phase 2
 
 ## Must-Haves (from SPEC)
 
@@ -21,13 +21,13 @@ updated: 2026-12-08T12:27:00+05:30
 ## Phases
 
 ### Phase 1: Foundation, Local-First SQLite DB & App Shell
-**Status:** 🔄 Planned (Ready to execute)
+**Status:** ✅ Complete
 **Objective:** Scaffold **SOURAI** (React + TypeScript + Vite + Tailwind frontend) and Python 3.12 local REST API backed by versioned on-disk SQLite (`./data/organizer.db`), plus the responsive navigation shell, dark/light theme, accent customization, contextual Suggestion Bar slot, and `./start.sh` unified launcher.
 **Requirements:** REQ-01, REQ-02, REQ-16 (scaffold), NFR-01, NFR-02
 **Plans:**
-- [ ] `1-PLAN.md` (Wave 1): Versioned SQLite schema, Python 3.12 REST API, and unittest suite
-- [ ] `2-PLAN.md` (Wave 1): SOURAI React/TS/Vite/Tailwind scaffold, typed API client, and 7-section responsive AppShell
-- [ ] `3-PLAN.md` (Wave 2): SuggestionBar, Settings & Life Pillars CRUD, `./start.sh` launcher, and E2E verification
+- [x] `1-PLAN.md` (Wave 1): Versioned SQLite schema, Python 3.12 REST API, and unittest suite
+- [x] `2-PLAN.md` (Wave 1): SOURAI React/TS/Vite/Tailwind scaffold, typed API client, and 7-section responsive AppShell
+- [x] `3-PLAN.md` (Wave 2): SuggestionBar, Settings & Life Pillars CRUD, `./start.sh` launcher, and E2E verification
 
 ---
 
@@ -67,7 +67,7 @@ updated: 2026-12-08T12:27:00+05:30
 
 | Phase | Status | Plans | Complete |
 |-------|--------|-------|----------|
-| 1 - Foundation & DB | ⬜ | 0 | — |
+| 1 - Foundation & DB | ✅ | 3/3 | 2026-12-08 |
 | 2 - Cockpit, Habits & Timer | ⬜ | 0 | — |
 | 3 - Goals, Books & Wants | ⬜ | 0 | — |
 | 4 - Analytics & Graph Views | ⬜ | 0 | — |

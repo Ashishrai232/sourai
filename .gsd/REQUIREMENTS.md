@@ -15,8 +15,8 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 
 | ID | Requirement | Source | Phase | Status |
 |----|-------------|--------|-------|--------|
-| REQ-01 | Local REST API backed by on-disk SQLite (`./data/organizer.db`) with schema for tasks, habits, habit_logs, focus_sessions, goals, milestones, books, wants, daily_checkins, settings | SPEC Goal 3 | 1 | Pending |
-| REQ-02 | Responsive app shell with sidebar navigation, dark/light mode toggle, accent color picker, and Today Cockpit placeholder | SPEC Goal 1 | 1 | Pending |
+| REQ-01 | Local REST API backed by on-disk SQLite (`./data/organizer.db`) with schema for tasks, habits, habit_logs, focus_sessions, goals, milestones, books, wants, daily_checkins, settings | SPEC Goal 3 | 1 | Complete |
+| REQ-02 | Responsive app shell with sidebar navigation, dark/light mode toggle, accent color picker, and Today Cockpit placeholder | SPEC Goal 1 | 1 | Complete |
 | REQ-03 | To-Do CRUD (title, pillar/category, priority, due date, optional goal link, 1-tap complete) | SPEC Goal 1 | 2 | Pending |
 | REQ-04 | Self-Grooming & Daily Habits tracker grouped by Morning/Afternoon/Evening with 1-tap checkoff and forgiving weekly streaks | SPEC Goal 1 | 2 | Pending |
 | REQ-05 | Focus Timer (Pomodoro 25/5, 50/10, custom duration/stopwatch) with optional task/goal link and automatic session logging | SPEC Goal 1 | 2 | Pending |
@@ -30,7 +30,7 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | REQ-13 | Yearly Analytics view: 365-day GitHub-style activity heatmap, 12-month rollup bar chart, and yearly milestones/books totals | SPEC Goal 4 | 4 | Pending |
 | REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Pending |
 | REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Pending |
-| REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | Pending |
+| REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | In Progress |
 | REQ-17 | Dedicated Office Timer mode applying the 50-10 rule (50m work / 10m break per hour), tracking a 5-hour daily office work target with progress meter and reminders | Phase 1 Discussion | 2, 4 | Pending |
 | REQ-18 | Support time-boxed "1-hour goal in 50 mins" sprint tasks/goals (estimated 60m, target 50m) launchable into the 50-min timer with beat-the-clock completion tracking | Phase 1 Discussion | 2, 3 | Pending |
 
@@ -41,7 +41,7 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | ID | Requirement | Category | Phase | Status |
 |----|-------------|----------|-------|--------|
 | NFR-01 | Local API queries and chart aggregations respond in < 150ms for multi-year datasets | Performance | 1, 4 | Pending |
-| NFR-02 | Works completely offline on localhost with zero external network calls required at runtime | Local-First | All | Pending |
+| NFR-02 | Works completely offline on localhost with zero external network calls required at runtime | Local-First | All | Complete (Phase 1) |
 | NFR-03 | Responsive layout usable on desktop and mobile viewports | UX | All | Pending |
 | NFR-04 | Automated backend API/DB tests + headless browser verification screenshots per phase | Quality | All | Pending |
 
@@ -60,7 +60,7 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 
 | Requirement | Plans | Tests | Status |
 |-------------|-------|-------|--------|
-| REQ-01..REQ-02 | Phase 1 | Pending | Pending |
+| REQ-01..REQ-02 | 1.1, 1.2, 1.3 | backend/tests + scripts/verify_stack.py | Complete |
 | REQ-03..REQ-06 | Phase 2 | Pending | Pending |
 | REQ-07..REQ-09 | Phase 3 | Pending | Pending |
 | REQ-10..REQ-13 | Phase 4 | Pending | Pending |
