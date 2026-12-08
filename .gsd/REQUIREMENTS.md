@@ -1,0 +1,64 @@
+---
+milestone: v1.0
+updated: 2026-12-08T12:27:00+05:30
+---
+
+# Requirements
+
+## Overview
+
+Functional and non-functional requirements derived from `.gsd/SPEC.md` for full traceability across the 5-phase GSD roadmap.
+
+---
+
+## Functional Requirements
+
+| ID | Requirement | Source | Phase | Status |
+|----|-------------|--------|-------|--------|
+| REQ-01 | Local REST API backed by on-disk SQLite (`./data/organizer.db`) with schema for tasks, habits, habit_logs, focus_sessions, goals, milestones, books, wants, daily_checkins, settings | SPEC Goal 3 | 1 | Pending |
+| REQ-02 | Responsive app shell with sidebar navigation, dark/light mode toggle, accent color picker, and Today Cockpit placeholder | SPEC Goal 1 | 1 | Pending |
+| REQ-03 | To-Do CRUD (title, pillar/category, priority, due date, optional goal link, 1-tap complete) | SPEC Goal 1 | 2 | Pending |
+| REQ-04 | Self-Grooming & Daily Habits tracker grouped by Morning/Afternoon/Evening with 1-tap checkoff and forgiving weekly streaks | SPEC Goal 1 | 2 | Pending |
+| REQ-05 | Focus Timer (Pomodoro 25/5, 50/10, custom duration/stopwatch) with optional task/goal link and automatic session logging | SPEC Goal 1 | 2 | Pending |
+| REQ-06 | Daily 1-tap Mood & Energy check-in + quick daily reflection note | SPEC Goal 1 | 2 | Pending |
+| REQ-07 | Goals & Milestones manager across life pillars with automatic progress bar calculation | SPEC Goal 2 | 3 | Pending |
+| REQ-08 | Bookshelf tracker (To-Read, Reading Now, Completed) with page progress bar, quick `+pages` log, reading pace, and takeaways | SPEC Goal 2 | 3 | Pending |
+| REQ-09 | Wants / Wishlist tracker (category, cost, priority, "why", cooling-off target date, status) | SPEC Goal 2 | 3 | Pending |
+| REQ-10 | Daily Analytics view: completion ring, focus blocks bar, grooming/habit breakdown, mood/energy badge | SPEC Goal 4 | 4 | Pending |
+| REQ-11 | Weekly Analytics view: 7-day grouped bar chart (tasks, habits, focus minutes) and weekly consistency summary | SPEC Goal 4 | 4 | Pending |
+| REQ-12 | Monthly Analytics view: daily score trend line/area chart and pillar balance chart | SPEC Goal 4 | 4 | Pending |
+| REQ-13 | Yearly Analytics view: 365-day GitHub-style activity heatmap, 12-month rollup bar chart, and yearly milestones/books totals | SPEC Goal 4 | 4 | Pending |
+| REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Pending |
+| REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Pending |
+
+---
+
+## Non-Functional Requirements
+
+| ID | Requirement | Category | Phase | Status |
+|----|-------------|----------|-------|--------|
+| NFR-01 | Local API queries and chart aggregations respond in < 150ms for multi-year datasets | Performance | 1, 4 | Pending |
+| NFR-02 | Works completely offline on localhost with zero external network calls required at runtime | Local-First | All | Pending |
+| NFR-03 | Responsive layout usable on desktop and mobile viewports | UX | All | Pending |
+| NFR-04 | Automated backend API/DB tests + headless browser verification screenshots per phase | Quality | All | Pending |
+
+---
+
+## Constraints
+
+| ID | Constraint | Source | Impact |
+|----|------------|--------|--------|
+| CON-01 | No cloud database or mandatory auth | SPEC | All storage via local SQLite + JSON |
+| CON-02 | Planning lock: follow SPEC -> PLAN -> EXECUTE -> VERIFY per phase | PROJECT_RULES.md | Each phase must be planned and verified before advancing |
+
+---
+
+## Traceability Matrix
+
+| Requirement | Plans | Tests | Status |
+|-------------|-------|-------|--------|
+| REQ-01..REQ-02 | Phase 1 | Pending | Pending |
+| REQ-03..REQ-06 | Phase 2 | Pending | Pending |
+| REQ-07..REQ-09 | Phase 3 | Pending | Pending |
+| REQ-10..REQ-13 | Phase 4 | Pending | Pending |
+| REQ-14..REQ-15 | Phase 5 | Pending | Pending |

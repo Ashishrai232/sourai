@@ -1,0 +1,70 @@
+---
+milestone: v1.0
+version: 0.1.0
+updated: 2026-12-08T12:27:00+05:30
+---
+
+# Roadmap
+
+> **Current Phase:** 1 - Foundation & Local-First Data Layer (Ready to plan)
+> **Status:** Planning
+
+## Must-Haves (from SPEC)
+
+- [ ] On-disk SQLite persistence (`./data/organizer.db`) + local API + JSON backup/restore
+- [ ] Daily Cockpit with To-Dos, Self-Grooming Habits (Morning/Afternoon/Evening), Mood/Energy, and linked Focus Timer
+- [ ] Goals + Milestones, Visual Bookshelf, and Intentional Wants/Wishlist
+- [ ] Daily, Weekly, Monthly, and Yearly Graph Views (bars, trend lines, completion rings, 365-day heatmap)
+
+---
+
+## Phases
+
+### Phase 1: Foundation, Local-First SQLite DB & App Shell
+**Status:** ⬜ Not Started
+**Objective:** Scaffold the React + TypeScript + Vite + Tailwind frontend and local REST API backed by on-disk SQLite (`./data/organizer.db`), plus the responsive navigation shell, dark/light theme, and accent customization.
+**Requirements:** REQ-01, REQ-02, NFR-01, NFR-02
+
+---
+
+### Phase 2: Today Cockpit, To-Dos, Self-Grooming Habits & Focus Timer
+**Status:** ⬜ Not Started
+**Depends on:** Phase 1
+**Objective:** Build the daily execution cockpit: 1-tap To-Do CRUD, Morning/Afternoon/Evening self-grooming & habit tracker with forgiving weekly streaks, daily mood/energy check-in, and integrated Focus Timer (Pomodoro + custom) linked to tasks/goals.
+**Requirements:** REQ-03, REQ-04, REQ-05, REQ-06
+
+---
+
+### Phase 3: Goals, Visual Bookshelf & Wants (Wishlist)
+**Status:** ⬜ Not Started
+**Depends on:** Phase 2
+**Objective:** Implement Goals & Milestones (linked to tasks/habits), the visual Bookshelf (To-Read/Reading/Completed, `+pages` quick logger, pace, takeaways), and the Wants/Wishlist module with priority and cooling-off dates.
+**Requirements:** REQ-07, REQ-08, REQ-09
+
+---
+
+### Phase 4: Progress Analytics & Graph Views (Daily / Weekly / Monthly / Yearly)
+**Status:** ⬜ Not Started
+**Depends on:** Phase 3
+**Objective:** Build SQL-backed aggregation endpoints and interactive Recharts + custom 365-day SVG heatmap views covering Daily, Weekly, Monthly, and Yearly progress across tasks, self-grooming consistency, focus minutes, reading pace, and mood trends.
+**Requirements:** REQ-10, REQ-11, REQ-12, REQ-13
+
+---
+
+### Phase 5: JSON Backup/Restore, Starter Templates & End-to-End Polish
+**Status:** ⬜ Not Started
+**Depends on:** Phase 4
+**Objective:** Add 1-click full JSON export & validated import/restore, optional starter self-grooming templates for zero-state onboarding, keyboard shortcuts, and full end-to-end verification.
+**Requirements:** REQ-14, REQ-15, NFR-03, NFR-04
+
+---
+
+## Progress Summary
+
+| Phase | Status | Plans | Complete |
+|-------|--------|-------|----------|
+| 1 - Foundation & DB | ⬜ | 0 | — |
+| 2 - Cockpit, Habits & Timer | ⬜ | 0 | — |
+| 3 - Goals, Books & Wants | ⬜ | 0 | — |
+| 4 - Analytics & Graph Views | ⬜ | 0 | — |
+| 5 - Backup, Templates & Polish | ⬜ | 0 | — |
