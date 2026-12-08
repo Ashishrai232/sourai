@@ -1,0 +1,11 @@
+{
+  "name": "sourai",
+  "private": true,
+  "scripts": {
+    "dev": "bash ./start.sh",
+    "build": "npm --prefix frontend run build",
+    "test:backend": "python3 -m unittest discover -s backend/tests -v",
+    "typecheck": "npm --prefix frontend run typecheck",
+    "verify:e2e": "python3 scripts/verify_stack.py"
+  }
+}
