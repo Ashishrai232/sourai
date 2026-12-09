@@ -1,4 +1,11 @@
 import type {
+  Book,
+  BookCreate,
+  BookFilters,
+  BookLog,
+  BookProgressPayload,
+  BooksSummary,
+  BookUpdate,
   CockpitData,
   DailyCheckin,
   DailyCheckinUpsert,
@@ -7,8 +14,11 @@ import type {
   FocusSessionMode,
   FocusSessionMutationResult,
   FocusSessionUpdate,
+  Goal,
+  GoalCreate,
+  GoalFilters,
   GoalStatus,
-  GoalSummary,
+  GoalUpdate,
   HabitCreate,
   HabitLogPayload,
   HabitsSummary,
@@ -16,6 +26,9 @@ import type {
   HabitUpdate,
   HabitWithStats,
   HealthStatus,
+  Milestone,
+  MilestoneCreate,
+  MilestoneUpdate,
   OfficeSummary,
   Pillar,
   PillarCreate,
@@ -29,6 +42,11 @@ import type {
   TaskFilters,
   TaskUpdate,
   ThemeMode,
+  Want,
+  WantCreate,
+  WantFilters,
+  WantsSummary,
+  WantUpdate,
 } from "../types/sourai";
 
 const DEFAULT_ACCENT_HEX = "#6366f1";
@@ -158,16 +176,219 @@ export const api = {
     return request<CockpitData>(`/api/cockpit?${params.toString()}`);
   },
 
-  async getGoals(status?: GoalStatus | "all"): Promise<GoalSummary[]> {
+  async getGoals(
+    filters?: GoalStatus | "all" | GoalFilters
+  ): Promise<Goal[]> {
     const params = new URLSearchParams();
-    if (status) {
-      params.set("status", status);
+    if (typeof filters === "string") {
+      params.set("status", filters);
+    } else if (filters) {
+      if (filters.status) {
+        params.set("status", filters.status);
+      }
+      if (filters.pillar_id !== undefined) {
+        params.set("pillar_id", String(filters.pillar_id));
+      }
+      if (filters.sprint_only) {
+        params.set("sprint_only", "1");
+      }
+      if (filters.q !== undefined && filters.q.trim() !== "") {
+        params.set("q", filters.q.trim());
+      }
+      if (filters.date) {
+        params.set("date", filters.date);
+      }
     }
     const qs = params.toString();
-    const res = await request<{ goals: GoalSummary[] }>(
+    const res = await request<{ goals: Goal[] }>(
       qs ? `/api/goals?${qs}` : "/api/goals"
     );
     return res.goals;
+  },
+
+  async getGoal(id: number, date: string = getLocalDateIso()): Promise<Goal> {
+    const params = new URLSearchParams({ date });
+    const res = await request<{ goal: Goal }>(
+      `/api/goals/${id}?${params.toString()}`
+    );
+    return res.goal;
+  },
+
+  async createGoal(payload: GoalCreate): Promise<Goal> {
+    const res = await request<{ goal: Goal }>("/api/goals", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.goal;
+  },
+
+  async updateGoal(id: number, patch: GoalUpdate): Promise<Goal> {
+    const res = await request<{ goal: Goal }>(`/api/goals/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    return res.goal;
+  },
+
+  deleteGoal(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/api/goals/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  createMilestone(
+    goalId: number,
+    payload: MilestoneCreate
+  ): Promise<{ milestone: Milestone; goal: Goal }> {
+    return request<{ milestone: Milestone; goal: Goal }>(
+      `/api/goals/${goalId}/milestones`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  updateMilestone(
+    id: number,
+    patch: MilestoneUpdate
+  ): Promise<{ milestone: Milestone; goal: Goal }> {
+    return request<{ milestone: Milestone; goal: Goal }>(
+      `/api/milestones/${id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }
+    );
+  },
+
+  toggleMilestone(id: number): Promise<{ milestone: Milestone; goal: Goal }> {
+    return request<{ milestone: Milestone; goal: Goal }>(
+      `/api/milestones/${id}/toggle`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+      }
+    );
+  },
+
+  deleteMilestone(
+    id: number
+  ): Promise<{ deleted: boolean; id: number; goal: Goal }> {
+    return request<{ deleted: boolean; id: number; goal: Goal }>(
+      `/api/milestones/${id}`,
+      {
+        method: "DELETE",
+      }
+    );
+  },
+
+  getBooks(
+    filters?: BookFilters,
+    date: string = getLocalDateIso()
+  ): Promise<{ books: Book[]; summary: BooksSummary }> {
+    const params = new URLSearchParams({ date });
+    if (filters?.status) {
+      params.set("status", filters.status);
+    }
+    if (filters?.pillar_id !== undefined) {
+      params.set("pillar_id", String(filters.pillar_id));
+    }
+    if (filters?.q !== undefined && filters.q.trim() !== "") {
+      params.set("q", filters.q.trim());
+    }
+    return request<{ books: Book[]; summary: BooksSummary }>(
+      `/api/books?${params.toString()}`
+    );
+  },
+
+  async createBook(payload: BookCreate): Promise<Book> {
+    const res = await request<{ book: Book }>("/api/books", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.book;
+  },
+
+  async updateBook(id: number, patch: BookUpdate): Promise<Book> {
+    const res = await request<{ book: Book }>(`/api/books/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    return res.book;
+  },
+
+  logBookProgress(
+    id: number,
+    payload: BookProgressPayload
+  ): Promise<{ book: Book; log: BookLog | null }> {
+    const bodyPayload: BookProgressPayload = {
+      date: payload.date ?? getLocalDateIso(),
+      ...payload,
+    };
+    return request<{ book: Book; log: BookLog | null }>(
+      `/api/books/${id}/progress`,
+      {
+        method: "POST",
+        body: JSON.stringify(bodyPayload),
+      }
+    );
+  },
+
+  deleteBook(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/api/books/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  getWants(
+    filters?: WantFilters,
+    date: string = getLocalDateIso()
+  ): Promise<{ wants: Want[]; summary: WantsSummary }> {
+    const params = new URLSearchParams({ date });
+    if (filters?.status) {
+      params.set("status", filters.status);
+    }
+    if (filters?.category !== undefined && filters.category.trim() !== "") {
+      params.set("category", filters.category.trim());
+    }
+    if (filters?.priority) {
+      params.set("priority", filters.priority);
+    }
+    if (filters?.pillar_id !== undefined) {
+      params.set("pillar_id", String(filters.pillar_id));
+    }
+    if (filters?.ready_only) {
+      params.set("ready_only", "1");
+    }
+    if (filters?.q !== undefined && filters.q.trim() !== "") {
+      params.set("q", filters.q.trim());
+    }
+    return request<{ wants: Want[]; summary: WantsSummary }>(
+      `/api/wants?${params.toString()}`
+    );
+  },
+
+  async createWant(payload: WantCreate): Promise<Want> {
+    const res = await request<{ want: Want }>("/api/wants", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.want;
+  },
+
+  async updateWant(id: number, patch: WantUpdate): Promise<Want> {
+    const res = await request<{ want: Want }>(`/api/wants/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    return res.want;
+  },
+
+  deleteWant(id: number): Promise<{ deleted: boolean; id: number }> {
+    return request<{ deleted: boolean; id: number }>(`/api/wants/${id}`, {
+      method: "DELETE",
+    });
   },
 
   async getTasks(filters?: TaskFilters): Promise<Task[]> {
