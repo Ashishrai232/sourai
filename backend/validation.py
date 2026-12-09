@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from datetime import date, datetime
@@ -9,7 +10,9 @@ from typing import Any
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_ALLOWED_FK_TABLES = frozenset({"pillars", "goals", "tasks", "habits"})
+_ALLOWED_FK_TABLES = frozenset(
+    {"pillars", "goals", "tasks", "habits", "books", "wants", "milestones"}
+)
 
 
 class BadRequestError(Exception):
@@ -133,6 +136,35 @@ def validate_int_range(
             f"Field '{field_name}' must be an integer between {min_val} and {max_val}.",
         )
     return value
+
+
+def validate_float_range(
+    value: Any,
+    field_name: str,
+    min_val: float,
+    max_val: float,
+    allow_none: bool = False,
+) -> float | None:
+    """Validate a finite number (int/float, rejecting bool/NaN/Inf) within [min_val, max_val]."""
+    if value is None:
+        if allow_none:
+            return None
+        raise BadRequestError(
+            "validation_error",
+            f"Field '{field_name}' must be a finite number between {min_val} and {max_val}.",
+        )
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise BadRequestError(
+            "validation_error",
+            f"Field '{field_name}' must be a finite number between {min_val} and {max_val}.",
+        )
+    num = float(value)
+    if not math.isfinite(num) or not (min_val <= num <= max_val):
+        raise BadRequestError(
+            "validation_error",
+            f"Field '{field_name}' must be a finite number between {min_val} and {max_val}.",
+        )
+    return num
 
 
 def validate_bool(value: Any, field_name: str) -> bool:

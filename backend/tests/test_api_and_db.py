@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import tempfile
 import threading
 import unittest
@@ -15,6 +16,11 @@ from backend.config import MIGRATIONS_DIR
 from backend.db import get_connection, init_db
 from backend.server import SouraiHTTPServer, create_app_server
 from backend.suggestions import VALID_SECTIONS
+from backend.validation import (
+    BadRequestError,
+    validate_float_range,
+    validate_optional_fk,
+)
 
 EXPECTED_CORE_TABLES = {
     "settings",
@@ -26,6 +32,7 @@ EXPECTED_CORE_TABLES = {
     "habit_logs",
     "focus_sessions",
     "books",
+    "book_logs",
     "wants",
     "daily_checkins",
 }
@@ -40,11 +47,22 @@ EXPECTED_INDEXES = {
     "idx_books_completed_date",
     "idx_wants_status",
     "idx_daily_checkins_date",
+    "idx_milestones_goal_id",
     "idx_focus_sessions_task_id",
     "idx_focus_sessions_mode_date",
     "idx_tasks_pillar_id",
     "idx_tasks_goal_id",
     "idx_habits_active_order",
+    "idx_goals_status",
+    "idx_goals_pillar_id",
+    "idx_goals_target_date",
+    "idx_books_pillar_id",
+    "idx_book_logs_book_id",
+    "idx_book_logs_log_date",
+    "idx_wants_pillar_id",
+    "idx_wants_reward_goal_id",
+    "idx_wants_cooling_off_date",
+    "idx_focus_sessions_goal_id",
 }
 
 
@@ -109,7 +127,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
 
     def test_initial_migration_creates_tables_indexes_and_pragmas(self) -> None:
         version = init_db(self.db_path)
-        self.assertEqual(version, 2)
+        self.assertEqual(version, 3)
         self.assertTrue(self.db_path.is_file())
 
         conn = get_connection(self.db_path)
@@ -146,6 +164,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
             [
                 (1, "001_initial_schema.sql"),
                 (2, "002_phase2_enhancements.sql"),
+                (3, "003_phase3_growth.sql"),
             ],
         )
 
@@ -160,6 +179,38 @@ class TestSchemaAndMigrations(unittest.TestCase):
             for row in conn.execute("PRAGMA table_info(focus_sessions)").fetchall()
         }
         self.assertTrue({"notes", "break_minutes"}.issubset(focus_cols))
+
+        goal_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(goals)").fetchall()
+        }
+        self.assertTrue(
+            {"progress_override", "metric_current", "metric_target", "metric_unit"}.issubset(
+                goal_cols
+            )
+        )
+
+        book_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(books)").fetchall()
+        }
+        self.assertIn("cover_color", book_cols)
+
+        book_log_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(book_logs)").fetchall()
+        }
+        self.assertTrue(
+            {
+                "id",
+                "book_id",
+                "log_date",
+                "pages_read",
+                "page_after",
+                "note",
+                "created_at",
+            }.issubset(book_log_cols)
+        )
 
         pillars_count = conn.execute("SELECT COUNT(*) FROM pillars").fetchone()[0]
         self.assertEqual(pillars_count, 5)
@@ -205,7 +256,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
             conn.close()
 
         upgraded_version = init_db(self.db_path)
-        self.assertEqual(upgraded_version, 2)
+        self.assertEqual(upgraded_version, 3)
 
         conn = get_connection(self.db_path)
         self.addCleanup(conn.close)
@@ -218,6 +269,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
             [
                 (1, "001_initial_schema.sql"),
                 (2, "002_phase2_enhancements.sql"),
+                (3, "003_phase3_growth.sql"),
             ],
         )
 
@@ -248,9 +300,190 @@ class TestSchemaAndMigrations(unittest.TestCase):
         }
         self.assertTrue(EXPECTED_INDEXES.issubset(indexes))
 
+    def test_v2_database_upgrades_cleanly_to_v3(self) -> None:
+        v1_sql = (MIGRATIONS_DIR / "001_initial_schema.sql").read_text(
+            encoding="utf-8"
+        )
+        v2_sql = (MIGRATIONS_DIR / "002_phase2_enhancements.sql").read_text(
+            encoding="utf-8"
+        )
+        now = "2026-12-08T10:00:00Z"
+        conn = get_connection(self.db_path)
+        try:
+            conn.executescript(v1_sql)
+            conn.executescript(v2_sql)
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO settings (
+                        id, app_name, theme, accent_color, sidebar_collapsed,
+                        office_target_hours, office_work_minutes, office_break_minutes,
+                        office_notifications_enabled, created_at, updated_at
+                    )
+                    VALUES (1, 'SOURAI', 'dark', '#6366f1', 0, 5, 50, 10, 1, ?, ?)
+                    """,
+                    (now, now),
+                )
+                pillar_cur = conn.execute(
+                    """
+                    INSERT INTO pillars (
+                        name, slug, color, icon, sort_order, is_active,
+                        created_at, updated_at
+                    )
+                    VALUES ('Mind & Reading', 'mind-reading', '#8b5cf6', 'book-open', 1, 1, ?, ?)
+                    """,
+                    (now, now),
+                )
+                pillar_id = pillar_cur.lastrowid
+                goal_cur = conn.execute(
+                    """
+                    INSERT INTO goals (
+                        title, description, pillar_id, status, target_date,
+                        estimated_minutes, timebox_minutes, created_at, updated_at
+                    )
+                    VALUES ('Read 12 books', 'Annual reading target', ?, 'active', '2026-12-31', 60, 50, ?, ?)
+                    """,
+                    (pillar_id, now, now),
+                )
+                goal_id = goal_cur.lastrowid
+                book_cur = conn.execute(
+                    """
+                    INSERT INTO books (
+                        title, author, status, total_pages, current_page,
+                        pillar_id, started_date, created_at, updated_at
+                    )
+                    VALUES ('Deep Work', 'Cal Newport', 'reading', 300, 120, ?, '2026-12-01', ?, ?)
+                    """,
+                    (pillar_id, now, now),
+                )
+                book_id = book_cur.lastrowid
+                conn.execute(
+                    """
+                    INSERT INTO wants (
+                        title, category, pillar_id, estimated_cost, priority,
+                        why_note, cooling_off_date, status, reward_goal_id,
+                        created_at, updated_at
+                    )
+                    VALUES ('Desk Lamp', 'workspace', ?, 95.5, 'high', 'Better lighting', '2026-12-20', 'waiting', ?, ?, ?)
+                    """,
+                    (pillar_id, goal_id, now, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO schema_migrations (version, name, applied_at)
+                    VALUES (1, '001_initial_schema.sql', ?), (2, '002_phase2_enhancements.sql', ?)
+                    """,
+                    (now, now),
+                )
+        finally:
+            conn.close()
+
+        upgraded_version = init_db(self.db_path)
+        self.assertEqual(upgraded_version, 3)
+
+        conn = get_connection(self.db_path)
+        self.addCleanup(conn.close)
+
+        migrations = conn.execute(
+            "SELECT version, name FROM schema_migrations ORDER BY version ASC"
+        ).fetchall()
+        self.assertEqual(
+            [(int(row["version"]), row["name"]) for row in migrations],
+            [
+                (1, "001_initial_schema.sql"),
+                (2, "002_phase2_enhancements.sql"),
+                (3, "003_phase3_growth.sql"),
+            ],
+        )
+
+        goal_row = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
+        self.assertIsNotNone(goal_row)
+        self.assertEqual(goal_row["title"], "Read 12 books")
+        self.assertEqual(goal_row["timebox_minutes"], 50)
+        self.assertIsNone(goal_row["progress_override"])
+        self.assertIsNone(goal_row["metric_current"])
+        self.assertIsNone(goal_row["metric_target"])
+        self.assertEqual(goal_row["metric_unit"], "")
+
+        book_row = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+        self.assertIsNotNone(book_row)
+        self.assertEqual(book_row["title"], "Deep Work")
+        self.assertEqual(book_row["current_page"], 120)
+        self.assertEqual(book_row["cover_color"], "#6366f1")
+
+        want_row = conn.execute("SELECT * FROM wants LIMIT 1").fetchone()
+        self.assertIsNotNone(want_row)
+        self.assertEqual(want_row["title"], "Desk Lamp")
+        self.assertEqual(want_row["reward_goal_id"], goal_id)
+        self.assertEqual(want_row["estimated_cost"], 95.5)
+
+        indexes = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            ).fetchall()
+        }
+        self.assertTrue(EXPECTED_INDEXES.issubset(indexes))
+
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO book_logs (book_id, log_date, pages_read, page_after, note, created_at)
+                VALUES (?, '2026-12-08', 25, 145, 'Chapter 4', ?)
+                """,
+                (book_id, now),
+            )
+        self.assertEqual(
+            conn.execute("SELECT COUNT(*) FROM book_logs").fetchone()[0], 1
+        )
+        with conn:
+            conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
+        self.assertEqual(
+            conn.execute("SELECT COUNT(*) FROM book_logs").fetchone()[0], 0
+        )
+
+    def test_validation_float_range_and_phase3_fk_allowlist(self) -> None:
+        init_db(self.db_path)
+        conn = get_connection(self.db_path)
+        self.addCleanup(conn.close)
+
+        self.assertEqual(validate_float_range(12, "cost", 0.0, 100.0), 12.0)
+        self.assertEqual(validate_float_range(12.5, "cost", 0.0, 100.0), 12.5)
+        self.assertIsNone(validate_float_range(None, "cost", 0.0, 100.0, allow_none=True))
+
+        for bad_val in (True, False, "12.5", math.nan, math.inf, -math.inf, -0.1, 100.1, None):
+            with self.assertRaises(BadRequestError):
+                validate_float_range(bad_val, "cost", 0.0, 100.0, allow_none=False)
+
+        now = "2026-12-08T12:00:00Z"
+        with conn:
+            g_id = conn.execute(
+                "INSERT INTO goals (title, created_at, updated_at) VALUES ('G', ?, ?)",
+                (now, now),
+            ).lastrowid
+            m_id = conn.execute(
+                "INSERT INTO milestones (goal_id, title, created_at, updated_at) VALUES (?, 'M', ?, ?)",
+                (g_id, now, now),
+            ).lastrowid
+            b_id = conn.execute(
+                "INSERT INTO books (title, created_at, updated_at) VALUES ('B', ?, ?)",
+                (now, now),
+            ).lastrowid
+            w_id = conn.execute(
+                "INSERT INTO wants (title, created_at, updated_at) VALUES ('W', ?, ?)",
+                (now, now),
+            ).lastrowid
+
+        self.assertEqual(validate_optional_fk(conn, "milestones", m_id, "milestone_id"), m_id)
+        self.assertEqual(validate_optional_fk(conn, "books", b_id, "book_id"), b_id)
+        self.assertEqual(validate_optional_fk(conn, "wants", w_id, "want_id"), w_id)
+        self.assertIsNone(validate_optional_fk(conn, "books", None, "book_id"))
+        with self.assertRaises(BadRequestError):
+            validate_optional_fk(conn, "books", 999999, "book_id")
+
     def test_init_db_is_idempotent_and_preserves_deleted_pillars(self) -> None:
-        self.assertEqual(init_db(self.db_path), 2)
-        self.assertEqual(init_db(self.db_path), 2)
+        self.assertEqual(init_db(self.db_path), 3)
+        self.assertEqual(init_db(self.db_path), 3)
 
         conn = get_connection(self.db_path)
         try:
@@ -258,7 +491,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
                 conn.execute("SELECT COUNT(*) FROM pillars").fetchone()[0], 5
             )
             self.assertEqual(
-                conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 2
+                conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 3
             )
             with conn:
                 conn.execute(
@@ -268,7 +501,7 @@ class TestSchemaAndMigrations(unittest.TestCase):
             conn.close()
 
         # Simulate server restart / re-initialization
-        self.assertEqual(init_db(self.db_path), 2)
+        self.assertEqual(init_db(self.db_path), 3)
         conn = get_connection(self.db_path)
         try:
             slugs = [
@@ -357,7 +590,7 @@ class TestRestApiAndPersistence(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["app"], "SOURAI")
-        self.assertEqual(data["schema_version"], 2)
+        self.assertEqual(data["schema_version"], 3)
         self.assertEqual(headers.get("Access-Control-Allow-Origin"), "*")
         self.assertTrue(EXPECTED_CORE_TABLES.issubset(set(data["tables"])))
 
