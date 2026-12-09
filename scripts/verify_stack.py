@@ -139,10 +139,10 @@ def running_stack(db_path: Path) -> Iterator[str]:
 
 
 def verify_default_db_ready() -> None:
-    """Ensure default ./data/organizer.db initializes cleanly at schema version >= 2."""
+    """Ensure default ./data/organizer.db initializes cleanly at schema version >= 3."""
     version = init_db()
     default_path = get_db_path()
-    assert version >= 2, f"Expected default schema version >= 2, got {version}"
+    assert version >= 3, f"Expected default schema version >= 3, got {version}"
     assert default_path.is_file(), f"Expected default DB file at {default_path}"
     print(f"[PASS] Default DB initialized at {default_path} (schema v{version})")
 
@@ -163,7 +163,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="sourai_e2e_") as tmpdir:
         e2e_db = Path(tmpdir) / "e2e.db"
 
-        # Session 1: boot stack, verify Phase 1 + Phase 2 round-trips via Vite /api proxy
+        # Session 1: boot stack, verify Phase 1-3 round-trips via Vite /api proxy
         with running_stack(e2e_db) as ui_base:
             ui_status, ui_html = http_get_text(f"{ui_base}/")
             assert ui_status == 200 and "SOURAI" in ui_html
@@ -171,7 +171,8 @@ def main() -> None:
             health_status, health = http_json("GET", f"{ui_base}/api/health")
             assert health_status == 200
             assert health["status"] == "ok"
-            assert health["schema_version"] == 2
+            assert health["schema_version"] == 3
+            assert "book_logs" in health["tables"]
             assert Path(health["db_path"]).resolve() == e2e_db.resolve()
 
             patch_status, updated_settings = http_json(
@@ -327,13 +328,220 @@ def main() -> None:
             assert chk_body["checkin"]["energy_score"] == 5
             assert chk_body["checkin"]["reflection"] == "E2E verified"
 
+            # Phase 3: Goals & Milestones + 50m Goal Sprint (REQ-07, REQ-18)
+            goal_status, goal_body = http_json(
+                "POST",
+                f"{ui_base}/api/goals",
+                {
+                    "title": "E2E 50m Systems Sprint Goal",
+                    "pillar_id": created_res["pillar"]["id"],
+                    "is_sprint_50": True,
+                    "target_date": "2026-12-31",
+                    "milestones": ["Outline", "Draft"],
+                },
+            )
+            assert goal_status == 201
+            sprint_goal = goal_body["goal"]
+            sprint_goal_id = sprint_goal["id"]
+            assert sprint_goal["progress_pct"] == 0
+            assert sprint_goal["is_sprint_50"] is True
+            assert sprint_goal["milestones_total"] == 2
+
+            first_milestone_id = sprint_goal["milestones"][0]["id"]
+            ms_tog_status, ms_tog_body = http_json(
+                "POST",
+                f"{ui_base}/api/milestones/{first_milestone_id}/toggle",
+                {},
+            )
+            assert ms_tog_status == 200
+            assert ms_tog_body["milestone"]["is_completed"] is True
+            assert ms_tog_body["goal"]["progress_pct"] == 50
+
+            # Live Goals suggestion should target our un-beaten 50m sprint goal
+            gsug_pre_status, gsug_pre = http_json(
+                "GET",
+                f"{ui_base}/api/suggestions?section=goals&date={today_str}",
+            )
+            assert gsug_pre_status == 200
+            assert any(
+                item["id"] == "goals-sprint-50-ready"
+                and item.get("action_target_id") == sprint_goal_id
+                and "E2E 50m Systems Sprint Goal" in item["title"]
+                for item in gsug_pre["suggestions"]
+            ), f"Expected goals-sprint-50-ready suggestion, got {gsug_pre}"
+
+            # Beat-the-clock sprint_50 focus session linked to goal_id (2500s <= 3000s)
+            gfs_status, gfs_body = http_json(
+                "POST",
+                f"{ui_base}/api/focus-sessions",
+                {
+                    "mode": "sprint_50",
+                    "label": "E2E 50m Goal Sprint Block",
+                    "goal_id": sprint_goal_id,
+                    "planned_minutes": 50,
+                    "actual_seconds": 2500,
+                    "session_date": today_str,
+                    "mark_goal_completed": False,
+                },
+            )
+            assert gfs_status == 201
+            assert gfs_body["session"]["beat_timebox"] is True
+            assert gfs_body["updated_goal"]["id"] == sprint_goal_id
+            assert gfs_body["updated_goal"]["beat_timebox"] is True
+            assert gfs_body["updated_goal"]["status"] == "active"
+
+            rgoal_status, rgoal_body = http_json(
+                "POST",
+                f"{ui_base}/api/goals",
+                {
+                    "title": "E2E Reward Trigger Goal",
+                    "pillar_id": created_res["pillar"]["id"],
+                },
+            )
+            assert rgoal_status == 201
+            reward_goal_id = rgoal_body["goal"]["id"]
+
+            # Phase 3: Bookshelf + +pages Pace + Auto-Completion (REQ-08)
+            book1_status, book1_body = http_json(
+                "POST",
+                f"{ui_base}/api/books",
+                {
+                    "title": "E2E Systems Book",
+                    "author": "SOURAI Author",
+                    "total_pages": 100,
+                    "status": "to_read",
+                    "cover_color": "#10b981",
+                },
+            )
+            assert book1_status == 201
+            completed_book_id = book1_body["book"]["id"]
+
+            bprog1_status, bprog1_body = http_json(
+                "POST",
+                f"{ui_base}/api/books/{completed_book_id}/progress",
+                {"delta_pages": 25, "date": today_str},
+            )
+            assert bprog1_status == 200
+            assert bprog1_body["book"]["status"] == "reading"
+            assert bprog1_body["book"]["current_page"] == 25
+            assert bprog1_body["book"]["pages_per_day"] > 0
+            assert bprog1_body["book"]["estimated_days_left"] == 3
+
+            bprog2_status, bprog2_body = http_json(
+                "POST",
+                f"{ui_base}/api/books/{completed_book_id}/progress",
+                {"delta_pages": 75, "date": today_str},
+            )
+            assert bprog2_status == 200
+            assert bprog2_body["book"]["status"] == "completed"
+            assert bprog2_body["book"]["current_page"] == 100
+            assert bprog2_body["book"]["progress_pct"] == 100
+
+            book2_status, book2_body = http_json(
+                "POST",
+                f"{ui_base}/api/books",
+                {
+                    "title": "E2E Active Reading Book",
+                    "author": "Second Author",
+                    "status": "reading",
+                    "current_page": 20,
+                    "total_pages": 200,
+                },
+            )
+            assert book2_status == 201
+            reading_book_id = book2_body["book"]["id"]
+
+            reading_takeaway = "E2E takeaway: measure progress locally."
+            bpatch_status, bpatch_body = http_json(
+                "PATCH",
+                f"{ui_base}/api/books/{reading_book_id}",
+                {"rating": 5, "takeaways": reading_takeaway},
+            )
+            assert bpatch_status == 200
+            assert bpatch_body["book"]["rating"] == 5
+            assert bpatch_body["book"]["takeaways"] == reading_takeaway
+
+            # Phase 3: Wants + Cooling-Off + Reward Goal Unlock (REQ-09)
+            want_status, want_body = http_json(
+                "POST",
+                f"{ui_base}/api/wants",
+                {
+                    "title": "E2E Ergonomic Split Keyboard",
+                    "category": "Tech & Gear",
+                    "estimated_cost": 120,
+                    "priority": "high",
+                    "why_note": "Ergonomic upgrade",
+                    "cooling_off_date": today_str,
+                    "reward_goal_id": reward_goal_id,
+                },
+            )
+            assert want_status == 201
+            want_id = want_body["want"]["id"]
+            assert want_body["want"]["is_cooling_off_complete"] is True
+            assert want_body["want"]["is_reward_unlocked"] is False
+            assert want_body["want"]["is_ready_to_buy"] is False
+
+            rgoal_done_status, rgoal_done_body = http_json(
+                "PATCH",
+                f"{ui_base}/api/goals/{reward_goal_id}",
+                {"status": "completed"},
+            )
+            assert rgoal_done_status == 200
+            assert rgoal_done_body["goal"]["status"] == "completed"
+            assert rgoal_done_body["goal"]["progress_pct"] == 100
+
+            wants_list_status, wants_list_body = http_json(
+                "GET", f"{ui_base}/api/wants?date={today_str}"
+            )
+            assert wants_list_status == 200
+            unlocked_wants = [
+                item for item in wants_list_body["wants"] if item["id"] == want_id
+            ]
+            assert len(unlocked_wants) == 1
+            assert unlocked_wants[0]["is_reward_unlocked"] is True
+            assert unlocked_wants[0]["is_ready_to_buy"] is True
+
+            # Live Phase 3 Suggestions (REQ-16)
+            gsug_post_status, gsug_post = http_json(
+                "GET", f"{ui_base}/api/suggestions?section=goals&date={today_str}"
+            )
+            assert gsug_post_status == 200
+            assert any(
+                item["id"] == "goals-reward-unlocked"
+                and item.get("action_target_id") == want_id
+                and "E2E Ergonomic Split Keyboard" in item["title"]
+                for item in gsug_post["suggestions"]
+            ), f"Expected goals-reward-unlocked suggestion, got {gsug_post}"
+
+            bsug_status, bsug = http_json(
+                "GET", f"{ui_base}/api/suggestions?section=bookshelf&date={today_str}"
+            )
+            assert bsug_status == 200
+            assert any(
+                item["id"] == "bookshelf-log-today"
+                and item.get("action_target_id") == reading_book_id
+                and "E2E Active Reading Book" in item["title"]
+                for item in bsug["suggestions"]
+            ), f"Expected bookshelf-log-today suggestion, got {bsug}"
+
+            wsug_status, wsug = http_json(
+                "GET", f"{ui_base}/api/suggestions?section=wants&date={today_str}"
+            )
+            assert wsug_status == 200
+            assert any(
+                item["id"] == "wants-reward-unlocked"
+                and item.get("action_target_id") == want_id
+                and "E2E Ergonomic Split Keyboard" in item["title"]
+                for item in wsug["suggestions"]
+            ), f"Expected wants-reward-unlocked suggestion, got {wsug}"
+
             # Unified Today Cockpit + live Suggestions
             cockpit_status, cockpit = http_json(
                 "GET", f"{ui_base}/api/cockpit?date={today_str}"
             )
             assert cockpit_status == 200
             assert cockpit["score"]["score_pct"] > 0
-            assert cockpit["score"]["sprints_beaten_today"] == 1
+            assert cockpit["score"]["sprints_beaten_today"] == 2
             assert cockpit["office_summary"]["completed_cycles"] == 2
             assert cockpit["checkin"]["mood_score"] == 4
 
@@ -362,12 +570,12 @@ def main() -> None:
                 assert len(s_body["suggestions"]) >= 1
 
             print(
-                "[PASS] Session 1: Vite UI, /api proxy, Phase 2 endpoints, and 7-section suggestions verified."
+                "[PASS] Session 1: Vite UI, /api proxy, Phase 2 & Phase 3 endpoints, and 7-section live suggestions verified."
             )
 
         print("[PASS] Session 1 teardown: API & UI ports closed with zero orphans.")
 
-        # Session 2: restart against same e2e.db and assert full Phase 2 persistence
+        # Session 2: restart against same e2e.db and assert full Phase 2 & Phase 3 persistence
         with running_stack(e2e_db) as ui_base:
             _, persisted_settings = http_json("GET", f"{ui_base}/api/settings")
             assert persisted_settings["theme"] == "light"
@@ -416,11 +624,54 @@ def main() -> None:
             assert persisted_cockpit["checkin"]["mood_score"] == 4
             assert persisted_cockpit["checkin"]["energy_score"] == 5
             assert persisted_cockpit["checkin"]["reflection"] == "E2E verified"
-            assert persisted_cockpit["score"]["sprints_beaten_today"] == 1
+            assert persisted_cockpit["score"]["sprints_beaten_today"] == 2
             assert persisted_cockpit["office_summary"]["completed_cycles"] == 2
 
+            _, persisted_goals = http_json(
+                "GET", f"{ui_base}/api/goals?date={today_str}"
+            )
+            goal_by_id = {item["id"]: item for item in persisted_goals["goals"]}
+            assert sprint_goal_id in goal_by_id
+            assert goal_by_id[sprint_goal_id]["progress_pct"] == 50
+            assert goal_by_id[sprint_goal_id]["milestones_completed"] == 1
+            assert goal_by_id[sprint_goal_id]["milestones_total"] == 2
+            assert goal_by_id[sprint_goal_id]["is_sprint_50"] is True
+            assert goal_by_id[sprint_goal_id]["beat_timebox"] is True
+            assert goal_by_id[sprint_goal_id]["sprints_beaten_count"] == 1
+            assert reward_goal_id in goal_by_id
+            assert goal_by_id[reward_goal_id]["status"] == "completed"
+            assert goal_by_id[reward_goal_id]["progress_pct"] == 100
+
+            _, persisted_books = http_json(
+                "GET", f"{ui_base}/api/books?date={today_str}"
+            )
+            book_by_id = {item["id"]: item for item in persisted_books["books"]}
+            assert completed_book_id in book_by_id
+            assert book_by_id[completed_book_id]["status"] == "completed"
+            assert book_by_id[completed_book_id]["current_page"] == 100
+            assert book_by_id[completed_book_id]["total_pages"] == 100
+            assert book_by_id[completed_book_id]["progress_pct"] == 100
+            assert book_by_id[completed_book_id]["logs_count"] == 2
+            assert reading_book_id in book_by_id
+            assert book_by_id[reading_book_id]["status"] == "reading"
+            assert book_by_id[reading_book_id]["current_page"] == 20
+            assert book_by_id[reading_book_id]["total_pages"] == 200
+            assert book_by_id[reading_book_id]["rating"] == 5
+            assert book_by_id[reading_book_id]["takeaways"] == reading_takeaway
+
+            _, persisted_wants = http_json(
+                "GET", f"{ui_base}/api/wants?date={today_str}"
+            )
+            want_by_id = {item["id"]: item for item in persisted_wants["wants"]}
+            assert want_id in want_by_id
+            assert want_by_id[want_id]["status"] == "waiting"
+            assert want_by_id[want_id]["is_cooling_off_complete"] is True
+            assert want_by_id[want_id]["is_reward_unlocked"] is True
+            assert want_by_id[want_id]["is_ready_to_buy"] is True
+            assert want_by_id[want_id]["reward_goal_id"] == reward_goal_id
+
             print(
-                "[PASS] Session 2: Settings, Pillars, Sprints, Habits/Freezes, Office 50-10, and Check-ins persisted across restart."
+                "[PASS] Session 2: Settings, Pillars, Sprints, Habits/Freezes, Office 50-10, Check-ins, Goals, Bookshelf, and Wants persisted across restart."
             )
 
         print("[PASS] Session 2 teardown: API & UI ports closed cleanly.")
