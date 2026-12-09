@@ -613,5 +613,428 @@ class TestBookshelfAndReadingPace(Phase3GrowthTestBase):
         self.assertEqual(c_404, 404)
 
 
+class TestWantsCoolingOffAndGoalRewards(Phase3GrowthTestBase):
+    """Verify Wants CRUD, cooling-off countdowns, reward goal unlocking, filters, and status transitions."""
+
+    def test_wants_validation_cooling_off_goal_rewards_filters_and_delete(self) -> None:
+        pillars = self._get_pillars()
+        mind_pillar_id = pillars[2]["id"]
+        work_pillar_id = pillars[3]["id"]
+
+        # POST /api/wants validation errors
+        invalid_want_payloads = [
+            {},
+            {"title": "   "},
+            {"title": "Negative cost", "estimated_cost": -0.01},
+            {"title": "Bool cost", "estimated_cost": True},
+            {"title": "Bad goal", "reward_goal_id": 999999},
+            {"title": "Bad pillar", "pillar_id": 999999},
+            {"title": "Bad priority", "priority": "urgent"},
+            {"title": "Bad status", "status": "bought"},
+            {"title": "Bad cooling date", "cooling_off_date": "2026-02-30"},
+            {"title": "Unknown key", "extra": "nope"},
+        ]
+        for bad in invalid_want_payloads:
+            self._assert_validation_error("POST", "/api/wants", bad)
+
+        # Create active goal to link as reward_goal_id
+        c_goal, r_goal = self.client.request(
+            "POST",
+            "/api/goals",
+            body={
+                "title": "Finish 50km Running Block",
+                "pillar_id": pillars[1]["id"],
+                "status": "active",
+            },
+        )
+        self.assertEqual(c_goal, 201)
+        reward_goal_id = r_goal["goal"]["id"]
+
+        # Create want linked to active goal with cooling_off_date = 2026-12-12
+        c_w1, r_w1 = self.client.request(
+            "POST",
+            "/api/wants",
+            body={
+                "title": "Standing Desk Converter",
+                "category": "Workspace",
+                "pillar_id": work_pillar_id,
+                "estimated_cost": 185.50,
+                "currency": "USD",
+                "priority": "high",
+                "why_note": "Improve posture during 50-10 office cycles",
+                "cooling_off_date": "2026-12-12",
+                "reward_goal_id": reward_goal_id,
+            },
+        )
+        self.assertEqual(c_w1, 201)
+        w1_id = r_w1["want"]["id"]
+
+        # On 2026-12-09: 3 days left, cooling off incomplete, reward locked, not ready
+        c_d09, r_d09 = self.client.request(
+            "GET", f"/api/wants/{w1_id}?date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_d09, 200)
+        w_d09 = r_d09["want"]
+        self.assertEqual(w_d09["cooling_off_days_left"], 3)
+        self.assertIs(w_d09["is_cooling_off_complete"], False)
+        self.assertIs(w_d09["is_reward_unlocked"], False)
+        self.assertIs(w_d09["is_ready_to_buy"], False)
+        self.assertEqual(w_d09["reward_goal_status"], "active")
+
+        # On 2026-12-12: cooling off complete, still locked by active reward goal
+        c_d12, r_d12 = self.client.request("GET", f"/api/wants/{w1_id}?date=2026-12-12")
+        self.assertEqual(c_d12, 200)
+        w_d12 = r_d12["want"]
+        self.assertEqual(w_d12["cooling_off_days_left"], 0)
+        self.assertIs(w_d12["is_cooling_off_complete"], True)
+        self.assertIs(w_d12["is_reward_unlocked"], False)
+        self.assertIs(w_d12["is_ready_to_buy"], False)
+
+        # Complete linked goal -> reward unlocks and want becomes ready to buy
+        c_complete, _ = self.client.request(
+            "PATCH",
+            f"/api/goals/{reward_goal_id}",
+            body={"status": "completed"},
+        )
+        self.assertEqual(c_complete, 200)
+
+        c_unlocked, r_unlocked = self.client.request(
+            "GET", f"/api/wants/{w1_id}?date=2026-12-12"
+        )
+        self.assertEqual(c_unlocked, 200)
+        w_unlocked = r_unlocked["want"]
+        self.assertEqual(w_unlocked["reward_goal_status"], "completed")
+        self.assertIs(w_unlocked["is_reward_unlocked"], True)
+        self.assertIs(w_unlocked["is_ready_to_buy"], True)
+
+        # Create a second unready want to test ready_only, category, priority, pillar, and q filters
+        c_w2, r_w2 = self.client.request(
+            "POST",
+            "/api/wants",
+            body={
+                "title": "E-Ink Reader",
+                "category": "Reading",
+                "pillar_id": mind_pillar_id,
+                "estimated_cost": 140.0,
+                "priority": "low",
+                "why_note": "Travel bookshelf companion",
+                "cooling_off_date": "2026-12-20",
+            },
+        )
+        self.assertEqual(c_w2, 201)
+        w2_id = r_w2["want"]["id"]
+
+        _, ready_list = self.client.request(
+            "GET", "/api/wants?date=2026-12-12&ready_only=1"
+        )
+        self.assertEqual([w["id"] for w in ready_list["wants"]], [w1_id])
+        self.assertEqual(ready_list["summary"]["ready_count"], 1)
+
+        _, cat_list = self.client.request("GET", "/api/wants?category=workspace")
+        self.assertEqual([w["id"] for w in cat_list["wants"]], [w1_id])
+
+        _, prio_list = self.client.request("GET", "/api/wants?priority=low")
+        self.assertEqual([w["id"] for w in prio_list["wants"]], [w2_id])
+
+        _, pillar_list = self.client.request(
+            "GET", f"/api/wants?pillar_id={mind_pillar_id}"
+        )
+        self.assertEqual([w["id"] for w in pillar_list["wants"]], [w2_id])
+
+        _, search_list = self.client.request("GET", "/api/wants?q=COMPANION")
+        self.assertEqual([w["id"] for w in search_list["wants"]], [w2_id])
+
+        # Status transitions: approved -> purchased (auto purchased_date) -> archived (clears purchased_date)
+        c_app, r_app = self.client.request(
+            "PATCH",
+            f"/api/wants/{w1_id}",
+            body={"status": "approved"},
+        )
+        self.assertEqual(c_app, 200)
+        self.assertEqual(r_app["want"]["status"], "approved")
+
+        c_app_get, r_app_get = self.client.request(
+            "GET", f"/api/wants/{w1_id}?date=2026-12-12"
+        )
+        self.assertEqual(c_app_get, 200)
+        self.assertIs(r_app_get["want"]["is_ready_to_buy"], True)
+
+        c_buy, r_buy = self.client.request(
+            "PATCH",
+            f"/api/wants/{w1_id}",
+            body={"status": "purchased"},
+        )
+        self.assertEqual(c_buy, 200)
+        self.assertEqual(r_buy["want"]["status"], "purchased")
+        self.assertIsNotNone(r_buy["want"]["purchased_date"])
+        self.assertIs(r_buy["want"]["is_ready_to_buy"], False)
+
+        _, all_wants = self.client.request("GET", "/api/wants?date=2026-12-12")
+        self.assertEqual(all_wants["summary"]["purchased"], 1)
+        self.assertEqual(all_wants["summary"]["waiting"], 1)
+        self.assertEqual(all_wants["summary"]["purchased_cost"], 185.5)
+        self.assertEqual(all_wants["summary"]["active_estimated_cost"], 140.0)
+
+        c_arch, r_arch = self.client.request(
+            "PATCH",
+            f"/api/wants/{w1_id}",
+            body={"status": "archived"},
+        )
+        self.assertEqual(c_arch, 200)
+        self.assertEqual(r_arch["want"]["status"], "archived")
+        self.assertIsNone(r_arch["want"]["purchased_date"])
+
+        # Delete want -> 200, then 404
+        c_del, r_del = self.client.request("DELETE", f"/api/wants/{w2_id}")
+        self.assertEqual(c_del, 200)
+        self.assertIs(r_del["deleted"], True)
+        c_404, _ = self.client.request("GET", f"/api/wants/{w2_id}")
+        self.assertEqual(c_404, 404)
+
+
+class TestPhase3SuggestionsAndRestartDurability(Phase3GrowthTestBase):
+    """Verify live Phase 3 Suggestions and full SQLite persistence across server restarts."""
+
+    def test_phase3_suggestions_and_server_restart_durability(self) -> None:
+        pillars = self._get_pillars()
+        mind_pillar_id = pillars[2]["id"]
+        work_pillar_id = pillars[3]["id"]
+
+        # 1. Seed a 50m sprint goal with milestones and near target date
+        c_sg, r_sg = self.client.request(
+            "POST",
+            "/api/goals",
+            body={
+                "title": "Architect Sync Engine",
+                "pillar_id": work_pillar_id,
+                "target_date": "2026-12-10",
+                "is_sprint_50": True,
+                "milestones": ["Design", "Implement", "Verify"],
+            },
+        )
+        self.assertEqual(c_sg, 201)
+        sprint_goal_id = r_sg["goal"]["id"]
+        m1_id = r_sg["goal"]["milestones"][0]["id"]
+
+        # 2. Seed an active reading book without today's pages
+        c_bk, r_bk = self.client.request(
+            "POST",
+            "/api/books",
+            body={
+                "title": "Designing Data-Intensive Apps",
+                "author": "Martin Kleppmann",
+                "status": "reading",
+                "total_pages": 400,
+                "current_page": 80,
+                "started_date": "2026-12-07",
+                "pillar_id": mind_pillar_id,
+            },
+        )
+        self.assertEqual(c_bk, 201)
+        book_id = r_bk["book"]["id"]
+
+        # 3. Seed a want whose cooling-off ended
+        c_cw, r_cw = self.client.request(
+            "POST",
+            "/api/wants",
+            body={
+                "title": "Mechanical Keyboard",
+                "category": "Tech",
+                "priority": "medium",
+                "estimated_cost": 180.0,
+                "cooling_off_date": "2026-12-08",
+                "status": "waiting",
+            },
+        )
+        self.assertEqual(c_cw, 201)
+        cooling_want_id = r_cw["want"]["id"]
+
+        # 4. Seed a completed reward goal + a want linked to it
+        c_rg, r_rg = self.client.request(
+            "POST",
+            "/api/goals",
+            body={
+                "title": "Complete Q4 Portfolio",
+                "pillar_id": work_pillar_id,
+                "status": "completed",
+            },
+        )
+        self.assertEqual(c_rg, 201)
+        completed_goal_id = r_rg["goal"]["id"]
+
+        c_rw, r_rw = self.client.request(
+            "POST",
+            "/api/wants",
+            body={
+                "title": "Noise-Cancelling Headphones",
+                "category": "Audio",
+                "priority": "high",
+                "estimated_cost": 320.0,
+                "reward_goal_id": completed_goal_id,
+                "status": "waiting",
+            },
+        )
+        self.assertEqual(c_rw, 201)
+        reward_want_id = r_rw["want"]["id"]
+
+        # Verify live Phase 3 suggestions for goals, bookshelf, and wants
+        c_gsug, gsug_body = self.client.request(
+            "GET", f"/api/suggestions?section=goals&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_gsug, 200)
+        gsug_map = {s["id"]: s for s in gsug_body["suggestions"]}
+        self.assertIn("goals-sprint-50-ready", gsug_map)
+        self.assertEqual(
+            gsug_map["goals-sprint-50-ready"]["action_intent"], "start_goal_sprint"
+        )
+        self.assertEqual(
+            gsug_map["goals-sprint-50-ready"]["action_target_id"], sprint_goal_id
+        )
+        self.assertIn("goals-behind-schedule", gsug_map)
+        self.assertEqual(
+            gsug_map["goals-behind-schedule"]["action_intent"], "focus_goal"
+        )
+        self.assertIn("goals-reward-unlocked", gsug_map)
+        self.assertEqual(
+            gsug_map["goals-reward-unlocked"]["action_intent"], "focus_want"
+        )
+        self.assertEqual(
+            gsug_map["goals-reward-unlocked"]["action_target_id"], reward_want_id
+        )
+
+        c_bsug, bsug_body = self.client.request(
+            "GET", f"/api/suggestions?section=bookshelf&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_bsug, 200)
+        bsug_map = {s["id"]: s for s in bsug_body["suggestions"]}
+        self.assertIn("bookshelf-log-today", bsug_map)
+        self.assertEqual(bsug_map["bookshelf-log-today"]["action_intent"], "focus_book")
+        self.assertEqual(bsug_map["bookshelf-log-today"]["action_target_id"], book_id)
+
+        c_wsug, wsug_body = self.client.request(
+            "GET", f"/api/suggestions?section=wants&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_wsug, 200)
+        wsug_map = {s["id"]: s for s in wsug_body["suggestions"]}
+        self.assertIn("wants-reward-unlocked", wsug_map)
+        self.assertEqual(
+            wsug_map["wants-reward-unlocked"]["action_intent"], "focus_want"
+        )
+        self.assertEqual(
+            wsug_map["wants-reward-unlocked"]["action_target_id"], reward_want_id
+        )
+        self.assertIn("wants-cooling-ready", wsug_map)
+        self.assertEqual(wsug_map["wants-cooling-ready"]["action_intent"], "focus_want")
+        self.assertEqual(
+            wsug_map["wants-cooling-ready"]["action_target_id"], cooling_want_id
+        )
+
+        # Persist milestone toggle, 50m goal sprint, book progress log, and want approval
+        c_mtog, _ = self.client.request(
+            "POST", f"/api/milestones/{m1_id}/toggle", body={}
+        )
+        self.assertEqual(c_mtog, 200)
+
+        c_fs, r_fs = self.client.request(
+            "POST",
+            "/api/focus-sessions",
+            body={
+                "mode": "sprint_50",
+                "label": "Sync Engine Sprint",
+                "goal_id": sprint_goal_id,
+                "planned_minutes": 50,
+                "actual_seconds": 2520,
+                "session_date": self.TEST_DATE,
+            },
+        )
+        self.assertEqual(c_fs, 201)
+        self.assertIs(r_fs["updated_goal"]["beat_timebox"], True)
+        self.assertEqual(r_fs["updated_goal"]["focus_minutes_logged"], 42)
+
+        c_blog, _ = self.client.request(
+            "POST",
+            f"/api/books/{book_id}/progress",
+            body={
+                "delta_pages": 20,
+                "date": self.TEST_DATE,
+                "note": "Replication chapter",
+            },
+        )
+        self.assertEqual(c_blog, 200)
+
+        c_wapp, _ = self.client.request(
+            "PATCH",
+            f"/api/wants/{cooling_want_id}",
+            body={"status": "approved"},
+        )
+        self.assertEqual(c_wapp, 200)
+
+        # Full server restart against the same SQLite database
+        self._restart_server()
+
+        # Verify Goals, Milestones, Focus Minutes, and beat_timebox persist
+        c_g_after, r_g_after = self.client.request(
+            "GET", f"/api/goals/{sprint_goal_id}?date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_g_after, 200)
+        g_after = r_g_after["goal"]
+        self.assertEqual(g_after["title"], "Architect Sync Engine")
+        self.assertIs(g_after["is_sprint_50"], True)
+        self.assertIs(g_after["beat_timebox"], True)
+        self.assertEqual(g_after["focus_minutes_logged"], 42)
+        self.assertEqual(g_after["sprints_beaten_count"], 1)
+        self.assertEqual(g_after["focus_sessions_count"], 1)
+        self.assertEqual(g_after["milestones_total"], 3)
+        self.assertEqual(g_after["milestones_completed"], 1)
+        self.assertEqual(g_after["progress_pct"], 33)
+        self.assertIs(g_after["milestones"][0]["is_completed"], True)
+
+        # Verify Bookshelf & book_logs persist
+        c_b_after, r_b_after = self.client.request(
+            "GET", f"/api/books/{book_id}?date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_b_after, 200)
+        b_after = r_b_after["book"]
+        self.assertEqual(b_after["title"], "Designing Data-Intensive Apps")
+        self.assertEqual(b_after["current_page"], 100)
+        self.assertEqual(b_after["pages_read_today"], 20)
+        self.assertEqual(b_after["logs_count"], 1)
+        self.assertEqual(b_after["recent_logs"][0]["pages_read"], 20)
+        self.assertEqual(b_after["recent_logs"][0]["note"], "Replication chapter")
+        self.assertEqual(b_after["recent_logs"][0]["log_date"], self.TEST_DATE)
+
+        # Verify bookshelf suggestion switched to pace celebration after today's log
+        c_bsug2, bsug2_body = self.client.request(
+            "GET", f"/api/suggestions?section=bookshelf&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_bsug2, 200)
+        self.assertEqual(bsug2_body["suggestions"][0]["id"], "bookshelf-pace-celebrate")
+        self.assertEqual(bsug2_body["suggestions"][0]["action_intent"], "focus_book")
+
+        # Verify Wants & reward goal links persist
+        c_w_after, r_w_after = self.client.request(
+            "GET", f"/api/wants?date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_w_after, 200)
+        wants_map = {w["id"]: w for w in r_w_after["wants"]}
+        self.assertEqual(wants_map[reward_want_id]["reward_goal_id"], completed_goal_id)
+        self.assertIs(wants_map[reward_want_id]["is_reward_unlocked"], True)
+        self.assertIs(wants_map[reward_want_id]["is_ready_to_buy"], True)
+        self.assertEqual(wants_map[cooling_want_id]["status"], "approved")
+        self.assertEqual(wants_map[cooling_want_id]["cooling_off_date"], "2026-12-08")
+        self.assertIs(wants_map[cooling_want_id]["is_cooling_off_complete"], True)
+        self.assertIs(wants_map[cooling_want_id]["is_ready_to_buy"], True)
+
+        # Verify focus session persists with goal_id intact
+        c_fs_after, r_fs_after = self.client.request(
+            "GET", f"/api/focus-sessions?date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_fs_after, 200)
+        self.assertEqual(len(r_fs_after["sessions"]), 1)
+        self.assertEqual(r_fs_after["sessions"][0]["goal_id"], sprint_goal_id)
+        self.assertIs(r_fs_after["sessions"][0]["beat_timebox"], True)
+        self.assertEqual(r_fs_after["sessions"][0]["actual_seconds"], 2520)
+
+
 if __name__ == "__main__":
     unittest.main()
