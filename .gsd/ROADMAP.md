@@ -6,8 +6,8 @@ updated: 2026-12-08T12:27:00+05:30
 
 # Roadmap
 
-> **Current Phase:** 2 - Today Cockpit, To-Dos, Self-Grooming Habits & Focus Timer
-> **Status:** Planned (Ready to execute)
+> **Current Phase:** 3 - Goals, Visual Bookshelf & Wants (Wishlist)
+> **Status:** Phase 2 Complete & Verified; Ready to plan Phase 3
 
 ## Must-Haves (from SPEC)
 
@@ -32,17 +32,17 @@ updated: 2026-12-08T12:27:00+05:30
 ---
 
 ### Phase 2: Today Cockpit, To-Dos, Self-Grooming Habits & Focus Timer
-**Status:** 🔄 Planned (Ready to execute)
+**Status:** ✅ Complete
 **Depends on:** Phase 1
 **Objective:** Build the daily execution cockpit: 1-tap To-Do CRUD, Morning/Afternoon/Evening self-grooming & habit tracker with forgiving weekly streaks, daily mood/energy check-in, linked Focus Timer with dedicated **Office 50-10 mode** (5-hour daily target + reminders) and **50-min sprint challenges**, plus live Suggestion Bar rules.
 **Requirements:** REQ-03, REQ-04, REQ-05, REQ-06, REQ-16, REQ-17, REQ-18
 **Plans:**
-- [ ] `1-PLAN.md` (Wave 1): Schema v2 migration, forgiving streak engine, Phase 2 Cockpit REST API, and live date-aware suggestions
-- [ ] `2-PLAN.md` (Wave 1): Phase 2 TypeScript domain types, typed API client, and persistent Focus Timer / Office 50-10 hook
-- [ ] `3-PLAN.md` (Wave 2): Backend unittest integration suite for schema v2, To-Dos, habits, Office 50-10, 50m sprints, check-ins, and suggestions
-- [ ] `4-PLAN.md` (Wave 2): Habits & Self-Grooming tracker UI, Today Routines card, and 1-tap Mood & Energy check-in card
-- [ ] `5-PLAN.md` (Wave 2): To-Do CRUD & 50m sprint launcher panel, Focus Timer & Office 50-10 panel, and cross-section MiniTimerBar
-- [ ] `6-PLAN.md` (Wave 3): Today Cockpit assembly, App/AppShell/SuggestionBar/Settings wiring, and full-stack E2E + build verification
+- [x] `1-PLAN.md` (Wave 1): Schema v2 migration, forgiving streak engine, Phase 2 Cockpit REST API, and live date-aware suggestions
+- [x] `2-PLAN.md` (Wave 1): Phase 2 TypeScript domain types, typed API client, and persistent Focus Timer / Office 50-10 hook
+- [x] `3-PLAN.md` (Wave 2): Backend unittest integration suite for schema v2, To-Dos, habits, Office 50-10, 50m sprints, check-ins, and suggestions
+- [x] `4-PLAN.md` (Wave 2): Habits & Self-Grooming tracker UI, Today Routines card, and 1-tap Mood & Energy check-in card
+- [x] `5-PLAN.md` (Wave 2): To-Do CRUD & 50m sprint launcher panel, Focus Timer & Office 50-10 panel, and cross-section MiniTimerBar
+- [x] `6-PLAN.md` (Wave 3): Today Cockpit assembly, App/AppShell/SuggestionBar/Settings wiring, and full-stack E2E + build verification
 
 ---
 
@@ -75,7 +75,7 @@ updated: 2026-12-08T12:27:00+05:30
 | Phase | Status | Plans | Complete |
 |-------|--------|-------|----------|
 | 1 - Foundation & DB | ✅ | 3/3 | 2026-12-08 |
-| 2 - Cockpit, Habits & Timer | ⬜ | 0 | — |
+| 2 - Cockpit, Habits & Timer | ✅ | 6/6 | 2026-12-08 |
 | 3 - Goals, Books & Wants | ⬜ | 0 | — |
 | 4 - Analytics & Graph Views | ⬜ | 0 | — |
 | 5 - Backup, Templates & Polish | ⬜ | 0 | — |

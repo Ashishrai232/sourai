@@ -17,10 +17,10 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 |----|-------------|--------|-------|--------|
 | REQ-01 | Local REST API backed by on-disk SQLite (`./data/organizer.db`) with schema for tasks, habits, habit_logs, focus_sessions, goals, milestones, books, wants, daily_checkins, settings | SPEC Goal 3 | 1 | Complete |
 | REQ-02 | Responsive app shell with sidebar navigation, dark/light mode toggle, accent color picker, and Today Cockpit placeholder | SPEC Goal 1 | 1 | Complete |
-| REQ-03 | To-Do CRUD (title, pillar/category, priority, due date, optional goal link, 1-tap complete) | SPEC Goal 1 | 2 | Pending |
-| REQ-04 | Self-Grooming & Daily Habits tracker grouped by Morning/Afternoon/Evening with 1-tap checkoff and forgiving weekly streaks | SPEC Goal 1 | 2 | Pending |
-| REQ-05 | Focus Timer (Pomodoro 25/5, 50/10, custom duration/stopwatch) with optional task/goal link and automatic session logging | SPEC Goal 1 | 2 | Pending |
-| REQ-06 | Daily 1-tap Mood & Energy check-in + quick daily reflection note | SPEC Goal 1 | 2 | Pending |
+| REQ-03 | To-Do CRUD (title, pillar/category, priority, due date, optional goal link, 1-tap complete) | SPEC Goal 1 | 2 | Complete |
+| REQ-04 | Self-Grooming & Daily Habits tracker grouped by Morning/Afternoon/Evening with 1-tap checkoff and forgiving weekly streaks | SPEC Goal 1 | 2 | Complete |
+| REQ-05 | Focus Timer (Pomodoro 25/5, 50/10, custom duration/stopwatch) with optional task/goal link and automatic session logging | SPEC Goal 1 | 2 | Complete |
+| REQ-06 | Daily 1-tap Mood & Energy check-in + quick daily reflection note | SPEC Goal 1 | 2 | Complete |
 | REQ-07 | Goals & Milestones manager across life pillars with automatic progress bar calculation | SPEC Goal 2 | 3 | Pending |
 | REQ-08 | Bookshelf tracker (To-Read, Reading Now, Completed) with page progress bar, quick `+pages` log, reading pace, and takeaways | SPEC Goal 2 | 3 | Pending |
 | REQ-09 | Wants / Wishlist tracker (category, cost, priority, "why", cooling-off target date, status) | SPEC Goal 2 | 3 | Pending |
@@ -31,8 +31,8 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Pending |
 | REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Pending |
 | REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | In Progress |
-| REQ-17 | Dedicated Office Timer mode applying the 50-10 rule (50m work / 10m break per hour), tracking a 5-hour daily office work target with progress meter and reminders | Phase 1 Discussion | 2, 4 | Pending |
-| REQ-18 | Support time-boxed "1-hour goal in 50 mins" sprint tasks/goals (estimated 60m, target 50m) launchable into the 50-min timer with beat-the-clock completion tracking | Phase 1 Discussion | 2, 3 | Pending |
+| REQ-17 | Dedicated Office Timer mode applying the 50-10 rule (50m work / 10m break per hour), tracking a 5-hour daily office work target with progress meter and reminders | Phase 1 Discussion | 2, 4 | Complete (Phase 2) |
+| REQ-18 | Support time-boxed "1-hour goal in 50 mins" sprint tasks/goals (estimated 60m, target 50m) launchable into the 50-min timer with beat-the-clock completion tracking | Phase 1 Discussion | 2, 3 | Complete (Phase 2) |
 
 ---
 
@@ -61,7 +61,7 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | Requirement | Plans | Tests | Status |
 |-------------|-------|-------|--------|
 | REQ-01..REQ-02 | 1.1, 1.2, 1.3 | backend/tests + scripts/verify_stack.py | Complete |
-| REQ-03..REQ-06 | Phase 2 | Pending | Pending |
+| REQ-03..REQ-06, REQ-17, REQ-18 | 2.1–2.6 | test_phase2_cockpit + verify_stack.py | Complete (Phase 2) |
 | REQ-07..REQ-09 | Phase 3 | Pending | Pending |
 | REQ-10..REQ-13 | Phase 4 | Pending | Pending |
 | REQ-14..REQ-15 | Phase 5 | Pending | Pending |
