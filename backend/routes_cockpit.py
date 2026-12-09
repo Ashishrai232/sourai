@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from backend.db import utc_now_iso
+from backend.growth_metrics import fetch_goal_by_id
 from backend.streaks import compute_habit_stats
 from backend.validation import (
     BadRequestError,
@@ -94,6 +95,7 @@ _FOCUS_CREATE_KEYS = frozenset(
         "notes",
         "break_minutes",
         "mark_task_completed",
+        "mark_goal_completed",
     }
 )
 _FOCUS_PATCH_KEYS = frozenset(
@@ -110,6 +112,7 @@ _FOCUS_PATCH_KEYS = frozenset(
         "break_minutes",
         "ended_at",
         "mark_task_completed",
+        "mark_goal_completed",
     }
 )
 
@@ -1237,6 +1240,49 @@ def _handle_get_focus_sessions(
     )
 
 
+def _apply_goal_focus_outcome(
+    conn: sqlite3.Connection,
+    goal_id: int | None,
+    mode: str,
+    status: str,
+    beat_timebox: bool,
+    mark_goal_completed: bool,
+    now: str,
+) -> bool:
+    """Propagate sprint_50 beat_timebox and optional goal completion inside a transaction."""
+    if goal_id is None or status != "completed":
+        return False
+    if mark_goal_completed:
+        conn.execute(
+            """
+            UPDATE goals
+            SET status = 'completed',
+                completed_at = COALESCE(completed_at, ?),
+                beat_timebox = CASE WHEN ? THEN ? ELSE beat_timebox END,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                now,
+                1 if mode == "sprint_50" else 0,
+                1 if beat_timebox else 0,
+                now,
+                goal_id,
+            ),
+        )
+    elif mode == "sprint_50" and beat_timebox:
+        conn.execute(
+            """
+            UPDATE goals
+            SET beat_timebox = 1,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (now, goal_id),
+        )
+    return mode == "sprint_50" or mark_goal_completed
+
+
 def _handle_create_focus_session(
     handler: Any, conn: sqlite3.Connection
 ) -> None:
@@ -1321,6 +1367,11 @@ def _handle_create_focus_session(
         if payload.get("mark_task_completed") is not None
         else False
     )
+    mark_goal_completed = (
+        validate_bool(payload["mark_goal_completed"], "mark_goal_completed")
+        if payload.get("mark_goal_completed") is not None
+        else False
+    )
 
     is_office_cycle = (
         validate_bool(payload["is_office_cycle"], "is_office_cycle")
@@ -1372,6 +1423,7 @@ def _handle_create_focus_session(
         ended_at = now if status in ("completed", "interrupted") else None
 
     updated_task: dict[str, Any] | None = None
+    should_fetch_goal = False
     with conn:
         cur = conn.execute(
             """
@@ -1425,8 +1477,24 @@ def _handle_create_focus_session(
                 ),
             )
 
+        should_fetch_goal = _apply_goal_focus_outcome(
+            conn=conn,
+            goal_id=goal_id,
+            mode=mode,
+            status=status,
+            beat_timebox=beat_timebox,
+            mark_goal_completed=mark_goal_completed,
+            now=now,
+        )
+
     if mark_task_completed and task_id is not None and status == "completed":
         updated_task = _fetch_task(conn, task_id)
+
+    updated_goal = (
+        fetch_goal_by_id(conn, goal_id, session_date)
+        if should_fetch_goal and goal_id is not None
+        else None
+    )
 
     session = _fetch_focus_session(conn, session_id)
     assert session is not None
@@ -1436,6 +1504,7 @@ def _handle_create_focus_session(
             "session": session,
             "office_summary": compute_office_summary(conn, session_date),
             "updated_task": updated_task,
+            "updated_goal": updated_goal,
         },
     )
 
@@ -1517,6 +1586,11 @@ def _handle_patch_focus_session(
         if payload.get("mark_task_completed") is not None
         else False
     )
+    mark_goal_completed = (
+        validate_bool(payload["mark_goal_completed"], "mark_goal_completed")
+        if payload.get("mark_goal_completed") is not None
+        else False
+    )
 
     final_status = updates.get("status", existing["status"])
     final_planned = int(
@@ -1524,6 +1598,7 @@ def _handle_patch_focus_session(
     )
     final_seconds = int(updates.get("actual_seconds", existing["actual_seconds"]))
     final_task_id = updates.get("task_id", existing["task_id"])
+    final_goal_id = updates.get("goal_id", existing["goal_id"])
 
     if "beat_timebox" in payload:
         updates["beat_timebox"] = (
@@ -1546,14 +1621,16 @@ def _handle_patch_focus_session(
     ):
         updates["ended_at"] = now
 
-    if not updates and not mark_task_completed:
+    if not updates and not mark_task_completed and not mark_goal_completed:
         raise BadRequestError(
             "validation_error",
             "Provide at least one focus session field to update.",
         )
 
     final_beat = int(updates.get("beat_timebox", existing["beat_timebox"]))
+    final_goal_id_int = int(final_goal_id) if final_goal_id is not None else None
     updated_task: dict[str, Any] | None = None
+    should_fetch_goal = False
     with conn:
         if updates:
             assignments = ", ".join(f"{col} = ?" for col in updates.keys())
@@ -1586,8 +1663,24 @@ def _handle_patch_focus_session(
                 ),
             )
 
+        should_fetch_goal = _apply_goal_focus_outcome(
+            conn=conn,
+            goal_id=final_goal_id_int,
+            mode=str(existing["mode"]),
+            status=str(final_status),
+            beat_timebox=bool(final_beat),
+            mark_goal_completed=mark_goal_completed,
+            now=now,
+        )
+
     if mark_task_completed and final_task_id is not None and final_status == "completed":
         updated_task = _fetch_task(conn, int(final_task_id))
+
+    updated_goal = (
+        fetch_goal_by_id(conn, final_goal_id_int, str(existing["session_date"]))
+        if should_fetch_goal and final_goal_id_int is not None
+        else None
+    )
 
     session = _fetch_focus_session(conn, session_id)
     assert session is not None
@@ -1599,6 +1692,7 @@ def _handle_patch_focus_session(
                 conn, str(existing["session_date"])
             ),
             "updated_task": updated_task,
+            "updated_goal": updated_goal,
         },
     )
 

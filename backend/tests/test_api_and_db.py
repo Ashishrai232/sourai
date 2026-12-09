@@ -825,6 +825,157 @@ class TestRestApiAndPersistence(unittest.TestCase):
         self.assertEqual(code_invalid, 400)
         self.assertEqual(err_invalid["error"], "validation_error")
 
+    def test_goal_sprint_focus_session_hooks(self) -> None:
+        conn = get_connection(self.db_path)
+        now = utc_now_iso()
+        try:
+            with conn:
+                goal_a = conn.execute(
+                    """
+                    INSERT INTO goals (
+                        title, status, estimated_minutes, timebox_minutes,
+                        created_at, updated_at
+                    )
+                    VALUES ('Ship Sprint Goal A', 'active', 60, 50, ?, ?)
+                    """,
+                    (now, now),
+                ).lastrowid
+                goal_b = conn.execute(
+                    """
+                    INSERT INTO goals (
+                        title, status, estimated_minutes, timebox_minutes,
+                        created_at, updated_at
+                    )
+                    VALUES ('Ship Sprint Goal B', 'active', 60, 50, ?, ?)
+                    """,
+                    (now, now),
+                ).lastrowid
+        finally:
+            conn.close()
+
+        # 1. Beaten sprint_50 POST sets goals.beat_timebox = True and returns updated_goal
+        c1, r1, _ = self.client.request(
+            "POST",
+            "/api/focus-sessions",
+            body={
+                "mode": "sprint_50",
+                "label": "Sprint A1",
+                "goal_id": goal_a,
+                "planned_minutes": 50,
+                "actual_seconds": 2500,
+                "status": "completed",
+                "session_date": "2026-12-09",
+            },
+        )
+        self.assertEqual(c1, 201)
+        self.assertIsNone(r1["updated_task"])
+        self.assertIsNotNone(r1["updated_goal"])
+        self.assertEqual(r1["updated_goal"]["id"], goal_a)
+        self.assertIs(r1["updated_goal"]["beat_timebox"], True)
+        self.assertEqual(r1["updated_goal"]["status"], "active")
+        self.assertEqual(r1["updated_goal"]["sprints_beaten_count"], 1)
+        self.assertEqual(r1["updated_goal"]["focus_minutes_logged"], 42)
+
+        # 2. Subsequent overtime sprint_50 without mark_goal_completed must NOT reset beat_timebox to False
+        c2, r2, _ = self.client.request(
+            "POST",
+            "/api/focus-sessions",
+            body={
+                "mode": "sprint_50",
+                "label": "Sprint A2 overtime",
+                "goal_id": goal_a,
+                "planned_minutes": 50,
+                "actual_seconds": 3300,
+                "status": "completed",
+                "session_date": "2026-12-09",
+            },
+        )
+        self.assertEqual(c2, 201)
+        self.assertIs(r2["session"]["beat_timebox"], False)
+        self.assertIsNotNone(r2["updated_goal"])
+        self.assertIs(r2["updated_goal"]["beat_timebox"], True)
+        self.assertEqual(r2["updated_goal"]["focus_sessions_count"], 2)
+
+        # 3. Non-sprint pomodoro linked to goal without mark_goal_completed leaves updated_goal None
+        c3, r3, _ = self.client.request(
+            "POST",
+            "/api/focus-sessions",
+            body={
+                "mode": "pomodoro",
+                "label": "Pomo on A",
+                "goal_id": goal_a,
+                "planned_minutes": 25,
+                "actual_seconds": 1500,
+                "status": "completed",
+                "session_date": "2026-12-09",
+            },
+        )
+        self.assertEqual(c3, 201)
+        self.assertIsNone(r3["updated_goal"])
+
+        # 4. PATCH active sprint_50 session to completed with mark_goal_completed=True
+        c4, r4, _ = self.client.request(
+            "POST",
+            "/api/focus-sessions",
+            body={
+                "mode": "sprint_50",
+                "label": "Sprint B active",
+                "goal_id": goal_b,
+                "planned_minutes": 50,
+                "actual_seconds": 0,
+                "status": "active",
+                "session_date": "2026-12-09",
+            },
+        )
+        self.assertEqual(c4, 201)
+        self.assertIsNone(r4["updated_goal"])
+        sess_b_id = r4["session"]["id"]
+
+        c5, r5, _ = self.client.request(
+            "PATCH",
+            f"/api/focus-sessions/{sess_b_id}",
+            body={
+                "status": "completed",
+                "actual_seconds": 2800,
+                "mark_goal_completed": True,
+            },
+        )
+        self.assertEqual(c5, 200)
+        self.assertIs(r5["session"]["beat_timebox"], True)
+        self.assertIsNotNone(r5["updated_goal"])
+        self.assertEqual(r5["updated_goal"]["id"], goal_b)
+        self.assertEqual(r5["updated_goal"]["status"], "completed")
+        self.assertEqual(r5["updated_goal"]["progress_pct"], 100)
+        self.assertEqual(r5["updated_goal"]["progress_source"], "status")
+        self.assertIs(r5["updated_goal"]["beat_timebox"], True)
+        self.assertIsNotNone(r5["updated_goal"]["completed_at"])
+
+        # 5. PATCH completed sprint_50 session with only mark_goal_completed=True completes goal A
+        sess_a1_id = r1["session"]["id"]
+        c6, r6, _ = self.client.request(
+            "PATCH",
+            f"/api/focus-sessions/{sess_a1_id}",
+            body={"mark_goal_completed": True},
+        )
+        self.assertEqual(c6, 200)
+        self.assertIsNotNone(r6["updated_goal"])
+        self.assertEqual(r6["updated_goal"]["id"], goal_a)
+        self.assertEqual(r6["updated_goal"]["status"], "completed")
+        self.assertIs(r6["updated_goal"]["beat_timebox"], True)
+
+        # 6. Invalid mark_goal_completed type returns 400 validation_error
+        c_bad, err_bad, _ = self.client.request(
+            "POST",
+            "/api/focus-sessions",
+            body={
+                "mode": "sprint_50",
+                "goal_id": goal_a,
+                "mark_goal_completed": "yes",
+            },
+        )
+        self.assertEqual(c_bad, 400)
+        self.assertEqual(err_bad["error"], "validation_error")
+
 
 class TestGrowthMetrics(unittest.TestCase):
     """Verify deterministic Goal, Book, and Want calculators in backend/growth_metrics.py."""
