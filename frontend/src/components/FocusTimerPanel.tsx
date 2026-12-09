@@ -120,6 +120,15 @@ export function FocusTimerPanel({
   const [panelError, setPanelError] = useState<string | null>(null);
 
   const isTimerActive = timer.status !== "idle";
+  const isTaskSprint =
+    timer.mode === "sprint_50" && timer.linkedTaskId !== null;
+  const isGoalSprint =
+    timer.mode === "sprint_50" &&
+    timer.linkedTaskId === null &&
+    timer.linkedGoalId !== null;
+  const isSprintOvertime =
+    timer.mode === "sprint_50" &&
+    (timer.status === "overtime" || timer.overtimeSeconds > 0);
 
   const officeWorkMinutes =
     officeSummary?.work_minutes ?? settings?.office_work_minutes ?? 50;
@@ -150,6 +159,12 @@ export function FocusTimerPanel({
       (task) => !task.is_completed || task.id === timer.linkedTaskId
     );
   }, [tasks, timer.linkedTaskId]);
+
+  const selectableGoals = useMemo(() => {
+    return goals.filter(
+      (goal) => goal.status === "active" || goal.id === timer.linkedGoalId
+    );
+  }, [goals, timer.linkedGoalId]);
 
   const totalSessionMinutesToday = useMemo(() => {
     return recentSessions.reduce(
@@ -326,6 +341,91 @@ export function FocusTimerPanel({
       : reminderLevel === "behind"
         ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200"
         : "border-accent/30 bg-accent/10 text-slate-800 dark:text-slate-200";
+
+  const renderCompletionActions = (defaultLabel: string, isPausedState: boolean) => {
+    const sprintBtnClass = `inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors disabled:opacity-50 ${
+      isSprintOvertime
+        ? "bg-amber-600 hover:bg-amber-500"
+        : "bg-emerald-600 hover:bg-emerald-500"
+    }`;
+
+    if (isTaskSprint) {
+      return (
+        <button
+          type="button"
+          disabled={timer.saving}
+          onClick={() => void timer.completeNow({ markTaskCompleted: true })}
+          className={sprintBtnClass}
+        >
+          {isPausedState ? (
+            <CheckCircle2 className="h-3.5 w-3.5" />
+          ) : (
+            <Zap className="h-3.5 w-3.5" />
+          )}
+          <span>
+            {timer.saving
+              ? "Logging..."
+              : isSprintOvertime
+                ? "Finish & Log Overtime"
+                : "Beat Clock & Complete Task"}
+          </span>
+        </button>
+      );
+    }
+
+    if (isGoalSprint) {
+      return (
+        <>
+          <button
+            type="button"
+            disabled={timer.saving}
+            onClick={() => void timer.completeNow()}
+            className={sprintBtnClass}
+          >
+            <Zap className="h-3.5 w-3.5" />
+            <span>
+              {timer.saving
+                ? "Logging..."
+                : isSprintOvertime
+                  ? "Finish & Log Overtime"
+                  : "Beat Clock & Log Goal Sprint"}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={timer.saving}
+            onClick={() => void timer.completeNow({ markGoalCompleted: true })}
+            className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>Complete Goal</span>
+          </button>
+        </>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        disabled={timer.saving}
+        onClick={() => void timer.completeNow()}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 transition-colors disabled:opacity-50"
+      >
+        {isPausedState ? (
+          <CheckCircle2 className="h-3.5 w-3.5" />
+        ) : (
+          <Square className="h-3.5 w-3.5" />
+        )}
+        <span>
+          {timer.saving
+            ? "Logging..."
+            : isSprintOvertime
+              ? "Finish & Log Overtime"
+              : defaultLabel}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <section
@@ -723,16 +823,21 @@ export function FocusTimerPanel({
               const val = e.target.value;
               timer.setLinkedGoalId(val ? Number.parseInt(val, 10) : null);
             }}
-            disabled={goals.length === 0}
+            disabled={selectableGoals.length === 0}
             aria-label="Link focus timer to goal"
             className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 focus:border-accent focus:outline-none disabled:opacity-55"
           >
             <option value="">
-              {goals.length === 0 ? "No goals yet" : "No linked goal"}
+              {goals.length === 0
+                ? "No goals yet"
+                : selectableGoals.length === 0
+                  ? "No active goals"
+                  : "No linked goal"}
             </option>
-            {goals.map((goal) => (
+            {selectableGoals.map((goal) => (
               <option key={goal.id} value={String(goal.id)}>
                 {goal.title}
+                {goal.is_sprint_50 || goal.timebox_minutes === 50 ? " (50m)" : ""}
               </option>
             ))}
           </select>
@@ -812,46 +917,7 @@ export function FocusTimerPanel({
                   <span>Pause</span>
                 </button>
 
-                {timer.mode === "sprint_50" && timer.linkedTaskId !== null ? (
-                  <button
-                    type="button"
-                    disabled={timer.saving}
-                    onClick={() =>
-                      void timer.completeNow({ markTaskCompleted: true })
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors disabled:opacity-50 ${
-                      timer.status === "overtime"
-                        ? "bg-amber-600 hover:bg-amber-500"
-                        : "bg-emerald-600 hover:bg-emerald-500"
-                    }`}
-                  >
-                    <Zap className="h-3.5 w-3.5" />
-                    <span>
-                      {timer.saving
-                        ? "Logging..."
-                        : timer.status === "overtime"
-                          ? "Finish & Log Overtime"
-                          : "Beat Clock & Complete Task"}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={timer.saving}
-                    onClick={() => void timer.completeNow()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 transition-colors disabled:opacity-50"
-                  >
-                    <Square className="h-3.5 w-3.5" />
-                    <span>
-                      {timer.saving
-                        ? "Logging..."
-                        : timer.mode === "sprint_50" &&
-                            timer.status === "overtime"
-                          ? "Finish & Log Overtime"
-                          : "Complete & Log"}
-                    </span>
-                  </button>
-                )}
+                {renderCompletionActions("Complete & Log", false)}
 
                 <button
                   type="button"
@@ -876,29 +942,7 @@ export function FocusTimerPanel({
                 <span>Resume</span>
               </button>
 
-              <button
-                type="button"
-                disabled={timer.saving}
-                onClick={() =>
-                  void timer.completeNow(
-                    timer.mode === "sprint_50" && timer.linkedTaskId !== null
-                      ? { markTaskCompleted: true }
-                      : undefined
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>
-                  {timer.saving
-                    ? "Logging..."
-                    : timer.mode === "sprint_50" && timer.linkedTaskId !== null
-                      ? timer.overtimeSeconds > 0
-                        ? "Finish & Log Overtime"
-                        : "Beat Clock & Complete Task"
-                      : "Finish & Log"}
-                </span>
-              </button>
+              {renderCompletionActions("Finish & Log", true)}
 
               <button
                 type="button"
@@ -951,6 +995,7 @@ export function FocusTimerPanel({
                   const sessionTitle =
                     session.label.trim() ||
                     session.task_title ||
+                    session.goal_title ||
                     `${getModeLabel(session.mode)} Session`;
                   const durationLabel =
                     session.actual_minutes > 0

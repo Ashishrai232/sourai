@@ -4,6 +4,7 @@ import type {
   FocusSessionCreate,
   FocusSessionMode,
   FocusSessionMutationResult,
+  GoalSummary,
   OfficeSummary,
   Settings,
   Task,
@@ -44,10 +45,15 @@ export interface FocusTimerController {
   pause: () => void;
   resume: () => void;
   reset: () => void;
-  completeNow: (opts?: { markTaskCompleted?: boolean }) => Promise<void>;
+  completeNow: (opts?: {
+    markTaskCompleted?: boolean;
+    markGoalCompleted?: boolean;
+  }) => Promise<void>;
   startOfficeCycle: () => void;
   startTaskSprint: (task: Task) => void;
   startTaskFocus: (task: Task) => void;
+  startGoalSprint: (goal: GoalSummary, milestoneTitle?: string) => void;
+  startGoalFocus: (goal: GoalSummary, milestoneTitle?: string) => void;
   skipBreak: () => void;
   dismissBanner: () => void;
   requestNotificationPermission: () => Promise<NotificationPermissionState>;
@@ -742,7 +748,10 @@ export function useFocusTimer({
   }, [commitSnapshot, resetTimingRefs]);
 
   const completeNow = useCallback(
-    async (opts?: { markTaskCompleted?: boolean }) => {
+    async (opts?: {
+      markTaskCompleted?: boolean;
+      markGoalCompleted?: boolean;
+    }) => {
       const snap = snapshotRef.current;
       if (snap.phase === "break") {
         skipBreak();
@@ -780,9 +789,15 @@ export function useFocusTimer({
         const plannedMins = Math.max(1, Math.round(sprintPlanned / 60));
         const shouldMarkTask =
           (opts?.markTaskCompleted ?? true) && snap.linkedTaskId !== null;
-        const banner = beatTimebox
-          ? `Beat the ${plannedMins}m clock! Sprint logged.`
-          : "Completed in overtime and sprint logged.";
+        const shouldMarkGoal =
+          Boolean(opts?.markGoalCompleted) && snap.linkedGoalId !== null;
+        const banner = shouldMarkGoal
+          ? beatTimebox
+            ? `Beat the ${plannedMins}m clock! Goal completed & sprint logged.`
+            : "Goal completed in overtime and sprint logged."
+          : beatTimebox
+            ? `Beat the ${plannedMins}m clock! Sprint logged.`
+            : "Completed in overtime and sprint logged.";
 
         resetTimingRefs();
         commitSnapshot({
@@ -812,6 +827,7 @@ export function useFocusTimer({
           ended_at: endedAt,
           break_minutes: 0,
           mark_task_completed: shouldMarkTask,
+          ...(shouldMarkGoal ? { mark_goal_completed: true } : {}),
         });
         return;
       }
@@ -1012,6 +1028,78 @@ export function useFocusTimer({
     [commitSnapshot, startTaskSprint]
   );
 
+  const startGoalSprint = useCallback(
+    (goal: GoalSummary, milestoneTitle?: string) => {
+      const snap = snapshotRef.current;
+      const sprintSeconds =
+        goal.timebox_minutes && goal.timebox_minutes > 0
+          ? goal.timebox_minutes * 60
+          : SPRINT_50_SECONDS;
+      const cleanMilestone = milestoneTitle?.trim();
+      const label = cleanMilestone
+        ? `${goal.title}: ${cleanMilestone}`
+        : goal.title;
+      accumulatedMsRef.current = 0;
+      segmentStartMsRef.current = Date.now();
+      startedAtIsoRef.current = new Date().toISOString();
+      commitSnapshot({
+        ...snap,
+        mode: "sprint_50",
+        phase: "work",
+        status: "running",
+        plannedSeconds: sprintSeconds,
+        elapsedSeconds: 0,
+        remainingSeconds: sprintSeconds,
+        overtimeSeconds: 0,
+        label,
+        linkedTaskId: null,
+        linkedGoalId: goal.id,
+        lastCompletionBanner: null,
+      });
+    },
+    [commitSnapshot]
+  );
+
+  const startGoalFocus = useCallback(
+    (goal: GoalSummary, milestoneTitle?: string) => {
+      if (goal.is_sprint_50 || goal.timebox_minutes === 50) {
+        startGoalSprint(goal, milestoneTitle);
+        return;
+      }
+      const snap = snapshotRef.current;
+      const nextMode: FocusSessionMode =
+        snap.mode === "office_50_10" ? "office_50_10" : "pomodoro";
+      const planned = getPlannedSecondsFor(
+        nextMode,
+        "work",
+        snap.customMinutes,
+        settingsRef.current
+      );
+      const cleanMilestone = milestoneTitle?.trim();
+      const label = cleanMilestone
+        ? `${goal.title}: ${cleanMilestone}`
+        : goal.title;
+      accumulatedMsRef.current = 0;
+      segmentStartMsRef.current = Date.now();
+      startedAtIsoRef.current = new Date().toISOString();
+      commitSnapshot({
+        ...snap,
+        mode: nextMode,
+        phase: "work",
+        status: "running",
+        plannedSeconds: planned,
+        elapsedSeconds: 0,
+        remainingSeconds: planned,
+        overtimeSeconds: 0,
+        label,
+        linkedTaskId: null,
+        linkedGoalId: goal.id,
+        lastCompletionBanner: null,
+      });
+    },
+    [commitSnapshot, startGoalSprint]
+  );
+
   const dismissBanner = useCallback(() => {
     commitSnapshot({ ...snapshotRef.current, lastCompletionBanner: null });
   }, [commitSnapshot]);
@@ -1061,6 +1149,8 @@ export function useFocusTimer({
     startOfficeCycle,
     startTaskSprint,
     startTaskFocus,
+    startGoalSprint,
+    startGoalFocus,
     skipBreak,
     dismissBanner,
     requestNotificationPermission,
