@@ -13,7 +13,17 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import MIGRATIONS_DIR
-from backend.db import get_connection, init_db
+from backend.db import get_connection, init_db, utc_now_iso
+from backend.growth_metrics import (
+    fetch_book_by_id,
+    fetch_books,
+    fetch_goal_by_id,
+    fetch_goals,
+    fetch_want_by_id,
+    fetch_wants,
+    summarize_books,
+    summarize_wants,
+)
 from backend.server import SouraiHTTPServer, create_app_server
 from backend.suggestions import VALID_SECTIONS
 from backend.validation import (
@@ -814,6 +824,293 @@ class TestRestApiAndPersistence(unittest.TestCase):
         )
         self.assertEqual(code_invalid, 400)
         self.assertEqual(err_invalid["error"], "validation_error")
+
+
+class TestGrowthMetrics(unittest.TestCase):
+    """Verify deterministic Goal, Book, and Want calculators in backend/growth_metrics.py."""
+
+    def setUp(self) -> None:
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        self.db_path = Path(self.tmp_dir.name) / "growth_metrics.db"
+        init_db(self.db_path)
+        self.conn = get_connection(self.db_path)
+        self.addCleanup(self.conn.close)
+
+    def test_goal_progress_precedence_and_rollups(self) -> None:
+        now = utc_now_iso()
+        ref_date = "2026-12-09"
+        with self.conn:
+            # 1. Milestone-driven sprint_50 goal (50% via 1/2 milestones), overdue
+            g1 = self.conn.execute(
+                """
+                INSERT INTO goals (
+                    title, description, status, target_date, estimated_minutes,
+                    timebox_minutes, created_at, updated_at
+                )
+                VALUES ('Goal 1', 'Sprint goal', 'active', '2026-12-08', 60, 50, ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+            self.conn.execute(
+                """
+                INSERT INTO milestones (goal_id, title, is_completed, sort_order, created_at, updated_at)
+                VALUES (?, 'M1', 1, 1, ?, ?), (?, 'M2', 0, 2, ?, ?)
+                """,
+                (g1, now, now, g1, now, now),
+            )
+            self.conn.execute(
+                """
+                INSERT INTO tasks (title, goal_id, is_completed, created_at, updated_at)
+                VALUES ('T1', ?, 1, ?, ?)
+                """,
+                (g1, now, now),
+            )
+            self.conn.execute(
+                """
+                INSERT INTO focus_sessions (
+                    mode, goal_id, planned_minutes, actual_minutes, actual_seconds,
+                    beat_timebox, status, session_date, started_at, ended_at
+                )
+                VALUES ('sprint_50', ?, 50, 45, 2700, 1, 'completed', ?, ?, ?)
+                """,
+                (g1, ref_date, now, now),
+            )
+            self.conn.execute(
+                """
+                INSERT INTO wants (title, reward_goal_id, status, created_at, updated_at)
+                VALUES ('Reward 1', ?, 'waiting', ?, ?)
+                """,
+                (g1, now, now),
+            )
+
+            # 2. Manual override takes precedence over milestones
+            g2 = self.conn.execute(
+                """
+                INSERT INTO goals (title, status, progress_override, created_at, updated_at)
+                VALUES ('Goal Manual', 'active', 72, ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+            self.conn.execute(
+                "INSERT INTO milestones (goal_id, title, is_completed, created_at, updated_at) VALUES (?, 'M', 0, ?, ?)",
+                (g2, now, now),
+            )
+
+            # 3. Tasks fallback when no milestones
+            g3 = self.conn.execute(
+                "INSERT INTO goals (title, status, created_at, updated_at) VALUES ('Goal Tasks', 'active', ?, ?)",
+                (now, now),
+            ).lastrowid
+            self.conn.execute(
+                """
+                INSERT INTO tasks (title, goal_id, is_completed, created_at, updated_at)
+                VALUES ('A', ?, 1, ?, ?), ('B', ?, 0, ?, ?), ('C', ?, 0, ?, ?)
+                """,
+                (g3, now, now, g3, now, now, g3, now, now),
+            )
+
+            # 4. Metric fallback when no milestones or tasks (capped at 100)
+            g4 = self.conn.execute(
+                """
+                INSERT INTO goals (
+                    title, status, metric_current, metric_target, metric_unit,
+                    created_at, updated_at
+                )
+                VALUES ('Goal Metric', 'active', 15, 20, 'km', ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+
+            # 5. Completed status overrides everything to 100
+            g5 = self.conn.execute(
+                """
+                INSERT INTO goals (
+                    title, status, progress_override, created_at, updated_at
+                )
+                VALUES ('Goal Done', 'completed', 20, ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+
+            # 6. Empty goal -> 0 / none
+            g6 = self.conn.execute(
+                "INSERT INTO goals (title, status, created_at, updated_at) VALUES ('Goal Empty', 'active', ?, ?)",
+                (now, now),
+            ).lastrowid
+
+        goals = fetch_goals(self.conn, ref_date)
+        by_id = {g["id"]: g for g in goals}
+        self.assertEqual(len(goals), 6)
+
+        self.assertEqual(by_id[g1]["progress_pct"], 50)
+        self.assertEqual(by_id[g1]["progress_source"], "milestones")
+        self.assertIs(by_id[g1]["is_sprint_50"], True)
+        self.assertIs(by_id[g1]["is_overdue"], True)
+        self.assertEqual(by_id[g1]["milestones_total"], 2)
+        self.assertEqual(by_id[g1]["milestones_completed"], 1)
+        self.assertEqual(by_id[g1]["linked_tasks_total"], 1)
+        self.assertEqual(by_id[g1]["linked_tasks_completed"], 1)
+        self.assertEqual(by_id[g1]["focus_minutes_logged"], 45)
+        self.assertEqual(by_id[g1]["focus_sessions_count"], 1)
+        self.assertEqual(by_id[g1]["sprints_beaten_count"], 1)
+        self.assertEqual(by_id[g1]["reward_wants_count"], 1)
+
+        self.assertEqual(by_id[g2]["progress_pct"], 72)
+        self.assertEqual(by_id[g2]["progress_source"], "manual")
+
+        self.assertEqual(by_id[g3]["progress_pct"], 33)
+        self.assertEqual(by_id[g3]["progress_source"], "tasks")
+
+        self.assertEqual(by_id[g4]["progress_pct"], 75)
+        self.assertEqual(by_id[g4]["progress_source"], "metric")
+        self.assertEqual(by_id[g4]["metric_unit"], "km")
+
+        self.assertEqual(by_id[g5]["progress_pct"], 100)
+        self.assertEqual(by_id[g5]["progress_source"], "status")
+
+        self.assertEqual(by_id[g6]["progress_pct"], 0)
+        self.assertEqual(by_id[g6]["progress_source"], "none")
+
+        self.assertEqual(len(fetch_goals(self.conn, ref_date, sprint_only=True)), 1)
+        self.assertEqual(len(fetch_goals(self.conn, ref_date, q="metric")), 1)
+        self.assertIsNotNone(fetch_goal_by_id(self.conn, g1, ref_date))
+        self.assertIsNone(fetch_goal_by_id(self.conn, 999999, ref_date))
+
+    def test_books_and_wants_calculators(self) -> None:
+        now = utc_now_iso()
+        ref_date = "2026-12-09"
+        self.assertEqual(fetch_books(self.conn, ref_date), [])
+        self.assertEqual(fetch_wants(self.conn, ref_date), [])
+
+        with self.conn:
+            b_reading = self.conn.execute(
+                """
+                INSERT INTO books (
+                    title, author, status, total_pages, current_page,
+                    started_date, cover_color, created_at, updated_at
+                )
+                VALUES ('Clean Code', 'Robert Martin', 'reading', 400, 100, '2026-12-05', '#10b981', ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+            self.conn.execute(
+                """
+                INSERT INTO book_logs (book_id, log_date, pages_read, page_after, note, created_at)
+                VALUES (?, '2026-12-09', 30, 100, 'Morning', ?)
+                """,
+                (b_reading, now),
+            )
+            b_zero = self.conn.execute(
+                """
+                INSERT INTO books (title, status, total_pages, current_page, created_at, updated_at)
+                VALUES ('Zero Pages', 'to_read', 0, 0, ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+            b_unread = self.conn.execute(
+                """
+                INSERT INTO books (title, status, total_pages, current_page, created_at, updated_at)
+                VALUES ('Unread Book', 'to_read', 300, 0, ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+            b_done = self.conn.execute(
+                """
+                INSERT INTO books (
+                    title, status, total_pages, current_page, rating,
+                    started_date, completed_date, created_at, updated_at
+                )
+                VALUES ('Done Book', 'completed', 200, 200, 5, '2026-12-01', '2026-12-05', ?, ?)
+                """,
+                (now, now),
+            ).lastrowid
+
+            g_done = self.conn.execute(
+                "INSERT INTO goals (title, status, created_at, updated_at) VALUES ('Unlocked Goal', 'completed', ?, ?)",
+                (now, now),
+            ).lastrowid
+            g_open = self.conn.execute(
+                "INSERT INTO goals (title, status, created_at, updated_at) VALUES ('Locked Goal', 'active', ?, ?)",
+                (now, now),
+            ).lastrowid
+
+            w_ready = self.conn.execute(
+                """
+                INSERT INTO wants (
+                    title, category, estimated_cost, priority, cooling_off_date,
+                    status, reward_goal_id, created_at, updated_at
+                )
+                VALUES ('Keyboard', 'tech', 150.0, 'high', '2026-12-08', 'waiting', ?, ?, ?)
+                """,
+                (g_done, now, now),
+            ).lastrowid
+            w_locked = self.conn.execute(
+                """
+                INSERT INTO wants (
+                    title, category, estimated_cost, priority, cooling_off_date,
+                    status, reward_goal_id, created_at, updated_at
+                )
+                VALUES ('Headphones', 'tech', 200.0, 'medium', '2026-12-12', 'approved', ?, ?, ?)
+                """,
+                (g_open, now, now),
+            ).lastrowid
+
+        books = fetch_books(self.conn, ref_date)
+        b_map = {b["id"]: b for b in books}
+        self.assertEqual(b_map[b_reading]["progress_pct"], 25)
+        self.assertEqual(b_map[b_reading]["remaining_pages"], 300)
+        self.assertEqual(b_map[b_reading]["pages_read_today"], 30)
+        # 5 days inclusive (Dec 5..Dec 9) -> 100 / 5 = 20.0 pages/day; ceil(300/20) = 15 days -> 2026-12-24
+        self.assertEqual(b_map[b_reading]["pages_per_day"], 20.0)
+        self.assertEqual(b_map[b_reading]["estimated_days_left"], 15)
+        self.assertEqual(b_map[b_reading]["estimated_finish_date"], "2026-12-24")
+
+        self.assertEqual(b_map[b_zero]["progress_pct"], 0)
+        self.assertEqual(b_map[b_zero]["remaining_pages"], 0)
+        self.assertEqual(b_map[b_zero]["pages_per_day"], 0.0)
+        self.assertEqual(b_map[b_zero]["estimated_days_left"], 0)
+        self.assertIsNone(b_map[b_zero]["estimated_finish_date"])
+
+        self.assertEqual(b_map[b_unread]["progress_pct"], 0)
+        self.assertEqual(b_map[b_unread]["remaining_pages"], 300)
+        self.assertEqual(b_map[b_unread]["pages_per_day"], 0.0)
+        self.assertIsNone(b_map[b_unread]["estimated_days_left"])
+        self.assertIsNone(b_map[b_unread]["estimated_finish_date"])
+
+        self.assertEqual(b_map[b_done]["progress_pct"], 100)
+        self.assertEqual(b_map[b_done]["remaining_pages"], 0)
+        self.assertEqual(b_map[b_done]["estimated_days_left"], 0)
+        self.assertEqual(b_map[b_done]["estimated_finish_date"], "2026-12-05")
+        self.assertIsNotNone(fetch_book_by_id(self.conn, b_reading, ref_date))
+
+        book_summary = summarize_books(books)
+        self.assertEqual(book_summary["total"], 4)
+        self.assertEqual(book_summary["pages_read_today"], 30)
+        self.assertEqual(book_summary["total_pages_read"], 300)
+        self.assertEqual(book_summary["avg_rating"], 5.0)
+
+        wants = fetch_wants(self.conn, ref_date)
+        w_map = {w["id"]: w for w in wants}
+        self.assertEqual(w_map[w_ready]["cooling_off_days_left"], -1)
+        self.assertIs(w_map[w_ready]["is_cooling_off_complete"], True)
+        self.assertIs(w_map[w_ready]["is_reward_unlocked"], True)
+        self.assertIs(w_map[w_ready]["is_ready_to_buy"], True)
+
+        self.assertEqual(w_map[w_locked]["cooling_off_days_left"], 3)
+        self.assertIs(w_map[w_locked]["is_cooling_off_complete"], False)
+        self.assertIs(w_map[w_locked]["is_reward_unlocked"], False)
+        self.assertIs(w_map[w_locked]["is_ready_to_buy"], False)
+
+        ready_wants = fetch_wants(self.conn, ref_date, ready_only=True)
+        self.assertEqual([w["id"] for w in ready_wants], [w_ready])
+        self.assertIsNotNone(fetch_want_by_id(self.conn, w_ready, ref_date))
+
+        want_summary = summarize_wants(wants)
+        self.assertEqual(want_summary["total"], 2)
+        self.assertEqual(want_summary["ready_count"], 1)
+        self.assertEqual(want_summary["active_estimated_cost"], 350.0)
+        self.assertEqual(want_summary["purchased_cost"], 0.0)
 
 
 if __name__ == "__main__":
