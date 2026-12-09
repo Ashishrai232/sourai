@@ -205,6 +205,7 @@ export interface GoalCreate {
   metric_current?: number | null;
   metric_target?: number | null;
   metric_unit?: string;
+  milestones?: Array<string | MilestoneCreate>;
 }
 
 export interface GoalUpdate {
