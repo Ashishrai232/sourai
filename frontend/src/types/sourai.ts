@@ -73,7 +73,10 @@ export type SuggestionActionIntent =
   | "navigate"
   | "start_office"
   | "start_sprint"
-  | "focus_checkin";
+  | "start_goal_sprint"
+  | "focus_checkin"
+  | "focus_book"
+  | "focus_want";
 
 export interface SuggestionItem {
   id: string;
@@ -101,6 +104,14 @@ export type TaskSort = "smart" | "priority" | "due_date" | "created_at";
 
 export type GoalStatus = "active" | "completed" | "paused" | "archived";
 
+export type GoalProgressSource =
+  | "status"
+  | "manual"
+  | "milestones"
+  | "tasks"
+  | "metric"
+  | "none";
+
 export interface GoalSummary {
   id: number;
   title: string;
@@ -113,9 +124,279 @@ export interface GoalSummary {
   estimated_minutes: number | null;
   timebox_minutes: number | null;
   beat_timebox: boolean;
+  is_sprint_50?: boolean;
+  progress_pct?: number;
   completed_at?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface Milestone {
+  id: number;
+  goal_id: number;
+  title: string;
+  is_completed: boolean;
+  sort_order: number;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MilestoneCreate {
+  title: string;
+  is_completed?: boolean;
+  sort_order?: number;
+}
+
+export interface MilestoneUpdate {
+  title?: string;
+  is_completed?: boolean;
+  sort_order?: number;
+}
+
+export interface GoalLinkedTaskSummary {
+  id: number;
+  title: string;
+  priority: TaskPriority;
+  is_completed: boolean;
+  due_date: string | null;
+  timebox_minutes?: number | null;
+  is_sprint_50?: boolean;
+  beat_timebox: boolean;
+}
+
+export interface Goal extends GoalSummary {
+  description: string;
+  pillar_name: string | null;
+  pillar_color: string | null;
+  is_sprint_50: boolean;
+  progress_override: number | null;
+  metric_current: number | null;
+  metric_target: number | null;
+  metric_unit: string;
+  progress_pct: number;
+  progress_source: GoalProgressSource;
+  milestones_total: number;
+  milestones_completed: number;
+  linked_tasks_total: number;
+  linked_tasks_completed: number;
+  focus_minutes_logged: number;
+  focus_sessions_count: number;
+  sprints_beaten_count: number;
+  milestones: Milestone[];
+  linked_tasks: GoalLinkedTaskSummary[];
+  reward_wants_count: number;
+  is_overdue: boolean;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GoalCreate {
+  title: string;
+  description?: string;
+  pillar_id?: number | null;
+  status?: GoalStatus;
+  target_date?: string | null;
+  estimated_minutes?: number | null;
+  timebox_minutes?: number | null;
+  is_sprint_50?: boolean;
+  progress_override?: number | null;
+  metric_current?: number | null;
+  metric_target?: number | null;
+  metric_unit?: string;
+}
+
+export interface GoalUpdate {
+  title?: string;
+  description?: string;
+  pillar_id?: number | null;
+  status?: GoalStatus;
+  target_date?: string | null;
+  estimated_minutes?: number | null;
+  timebox_minutes?: number | null;
+  is_sprint_50?: boolean;
+  beat_timebox?: boolean;
+  progress_override?: number | null;
+  metric_current?: number | null;
+  metric_target?: number | null;
+  metric_unit?: string;
+}
+
+export interface GoalFilters {
+  status?: GoalStatus | "all";
+  pillar_id?: number;
+  sprint_only?: boolean;
+  q?: string;
+  date?: string;
+}
+
+export type BookShelfStatus = "to_read" | "reading" | "completed" | "paused";
+
+export interface BookLog {
+  id: number;
+  book_id: number;
+  log_date: string;
+  pages_read: number;
+  page_after: number;
+  note: string;
+  created_at: string;
+}
+
+export interface Book {
+  id: number;
+  title: string;
+  author: string;
+  status: BookShelfStatus;
+  total_pages: number;
+  current_page: number;
+  progress_pct: number;
+  remaining_pages: number;
+  pillar_id: number | null;
+  pillar_name: string | null;
+  pillar_color: string | null;
+  cover_color: string;
+  rating: number | null;
+  takeaways: string;
+  started_date: string | null;
+  completed_date: string | null;
+  pages_read_today: number;
+  pages_per_day: number;
+  estimated_days_left: number | null;
+  estimated_finish_date: string | null;
+  logs_count?: number;
+  recent_logs: BookLog[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BooksSummary {
+  total: number;
+  to_read: number;
+  reading: number;
+  completed: number;
+  paused: number;
+  pages_read_today: number;
+  total_pages_read: number;
+  avg_rating: number | null;
+}
+
+export interface BookCreate {
+  title: string;
+  author?: string;
+  status?: BookShelfStatus;
+  total_pages?: number;
+  current_page?: number;
+  pillar_id?: number | null;
+  cover_color?: string;
+  rating?: number | null;
+  takeaways?: string;
+  started_date?: string | null;
+  completed_date?: string | null;
+}
+
+export interface BookUpdate {
+  title?: string;
+  author?: string;
+  status?: BookShelfStatus;
+  total_pages?: number;
+  current_page?: number;
+  pillar_id?: number | null;
+  cover_color?: string;
+  rating?: number | null;
+  takeaways?: string;
+  started_date?: string | null;
+  completed_date?: string | null;
+}
+
+export interface BookProgressPayload {
+  delta_pages?: number;
+  current_page?: number;
+  date?: string;
+  note?: string;
+}
+
+export interface BookFilters {
+  status?: BookShelfStatus | "all";
+  pillar_id?: number;
+  q?: string;
+}
+
+export type WantPriority = "low" | "medium" | "high";
+
+export type WantStatus = "waiting" | "approved" | "purchased" | "archived";
+
+export interface Want {
+  id: number;
+  title: string;
+  category: string;
+  pillar_id: number | null;
+  pillar_name: string | null;
+  pillar_color: string | null;
+  estimated_cost: number | null;
+  currency: string;
+  priority: WantPriority;
+  why_note: string;
+  cooling_off_date: string | null;
+  cooling_off_days_left: number | null;
+  is_cooling_off_complete: boolean;
+  is_ready_to_buy: boolean;
+  status: WantStatus;
+  reward_goal_id: number | null;
+  reward_goal_title: string | null;
+  reward_goal_status: GoalStatus | null;
+  is_reward_unlocked: boolean;
+  purchased_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WantsSummary {
+  total: number;
+  waiting: number;
+  approved: number;
+  purchased: number;
+  archived: number;
+  ready_count: number;
+  active_estimated_cost: number;
+  purchased_cost: number;
+}
+
+export interface WantCreate {
+  title: string;
+  category?: string;
+  pillar_id?: number | null;
+  estimated_cost?: number | null;
+  currency?: string;
+  priority?: WantPriority;
+  why_note?: string;
+  cooling_off_date?: string | null;
+  status?: WantStatus;
+  reward_goal_id?: number | null;
+  purchased_date?: string | null;
+}
+
+export interface WantUpdate {
+  title?: string;
+  category?: string;
+  pillar_id?: number | null;
+  estimated_cost?: number | null;
+  currency?: string;
+  priority?: WantPriority;
+  why_note?: string;
+  cooling_off_date?: string | null;
+  status?: WantStatus;
+  reward_goal_id?: number | null;
+  purchased_date?: string | null;
+}
+
+export interface WantFilters {
+  status?: WantStatus | "all";
+  category?: string;
+  priority?: WantPriority | "all";
+  pillar_id?: number;
+  ready_only?: boolean;
+  q?: string;
 }
 
 export interface Task {
@@ -318,6 +599,7 @@ export interface FocusSessionCreate {
   notes?: string;
   break_minutes?: number;
   mark_task_completed?: boolean;
+  mark_goal_completed?: boolean;
 }
 
 export interface FocusSessionUpdate {
@@ -333,6 +615,7 @@ export interface FocusSessionUpdate {
   break_minutes?: number;
   ended_at?: string | null;
   mark_task_completed?: boolean;
+  mark_goal_completed?: boolean;
 }
 
 export interface OfficeSummary {
@@ -359,6 +642,7 @@ export interface FocusSessionMutationResult {
   session: FocusSession;
   office_summary: OfficeSummary;
   updated_task: Task | null;
+  updated_goal?: Goal | null;
 }
 
 export interface DailyCheckin {
