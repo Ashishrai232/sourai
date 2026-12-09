@@ -2,25 +2,37 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, RefreshCw, X } from "lucide-react";
 import { api, applyThemeAndAccent, getLocalDateIso } from "./api/client";
 import { AppShell } from "./components/AppShell";
+import { BookshelfView } from "./components/books/BookshelfView";
+import { GoalsView } from "./components/goals/GoalsView";
 import { HabitsView } from "./components/HabitsView";
 import { MiniTimerBar } from "./components/MiniTimerBar";
 import { SectionPreview } from "./components/SectionPreview";
 import { SettingsView } from "./components/SettingsView";
 import { SuggestionBar } from "./components/SuggestionBar";
 import { TodayCockpitView } from "./components/TodayCockpitView";
+import { WantsView } from "./components/wants/WantsView";
 import { useFocusTimer } from "./hooks/useFocusTimer";
 import type {
+  Book,
+  BookCreate,
+  BookProgressPayload,
+  BooksSummary,
+  BookUpdate,
   CockpitData,
   DailyCheckin,
   DailyCheckinUpsert,
   FocusSessionMutationResult,
-  GoalSummary,
+  Goal,
+  GoalCreate,
+  GoalUpdate,
   HabitCreate,
   HabitLogStatus,
   HabitsSummary,
   HabitUpdate,
   HabitWithStats,
   HealthStatus,
+  MilestoneCreate,
+  MilestoneUpdate,
   Pillar,
   PillarCreate,
   PillarUpdate,
@@ -31,6 +43,10 @@ import type {
   TaskCreate,
   TaskUpdate,
   ThemeMode,
+  Want,
+  WantCreate,
+  WantsSummary,
+  WantUpdate,
 } from "./types/sourai";
 
 const DEFAULT_THEME: ThemeMode = "dark";
@@ -60,7 +76,16 @@ export function App() {
     summary: HabitsSummary;
   } | null>(null);
   const [habitsLoading, setHabitsLoading] = useState<boolean>(false);
-  const [goals, setGoals] = useState<GoalSummary[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goalsLoading, setGoalsLoading] = useState<boolean>(true);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [booksSummary, setBooksSummary] = useState<BooksSummary | null>(null);
+  const [booksLoading, setBooksLoading] = useState<boolean>(true);
+  const [wants, setWants] = useState<Want[]>([]);
+  const [wantsSummary, setWantsSummary] = useState<WantsSummary | null>(null);
+  const [wantsLoading, setWantsLoading] = useState<boolean>(true);
+  const [focusedBookId, setFocusedBookId] = useState<number | null>(null);
+  const [focusedWantId, setFocusedWantId] = useState<number | null>(null);
   const [recentCheckins, setRecentCheckins] = useState<DailyCheckin[]>([]);
   const [busyHabitId, setBusyHabitId] = useState<number | null>(null);
   const [savingCheckin, setSavingCheckin] = useState<boolean>(false);
@@ -105,6 +130,56 @@ export function App() {
     [localToday]
   );
 
+  const refreshGoals = useCallback(async () => {
+    try {
+      const data = await api.getGoals(undefined);
+      setGoals(data);
+      setApiError(null);
+    } catch (err) {
+      setApiError(
+        err instanceof Error ? err.message : "Unable to load goals data."
+      );
+    } finally {
+      setGoalsLoading(false);
+    }
+  }, []);
+
+  const refreshBooks = useCallback(
+    async (date: string = localToday) => {
+      try {
+        const data = await api.getBooks(undefined, date);
+        setBooks(data.books);
+        setBooksSummary(data.summary);
+        setApiError(null);
+      } catch (err) {
+        setApiError(
+          err instanceof Error ? err.message : "Unable to load bookshelf data."
+        );
+      } finally {
+        setBooksLoading(false);
+      }
+    },
+    [localToday]
+  );
+
+  const refreshWants = useCallback(
+    async (date: string = localToday) => {
+      try {
+        const data = await api.getWants(undefined, date);
+        setWants(data.wants);
+        setWantsSummary(data.summary);
+        setApiError(null);
+      } catch (err) {
+        setApiError(
+          err instanceof Error ? err.message : "Unable to load wishlist data."
+        );
+      } finally {
+        setWantsLoading(false);
+      }
+    },
+    [localToday]
+  );
+
   const loadHabitsForDate = useCallback(async (targetDate: string) => {
     setHabitsLoading(true);
     try {
@@ -124,6 +199,9 @@ export function App() {
   const loadBootstrapData = useCallback(async () => {
     setApiError(null);
     setCockpitLoading(true);
+    setGoalsLoading(true);
+    setBooksLoading(true);
+    setWantsLoading(true);
 
     const [
       healthRes,
@@ -131,13 +209,17 @@ export function App() {
       pillarsRes,
       cockpitRes,
       goalsRes,
+      booksRes,
+      wantsRes,
       checkinsRes,
     ] = await Promise.allSettled([
       api.getHealth(),
       api.getSettings(),
       api.getPillars(),
       api.getCockpit(localToday),
-      api.getGoals(),
+      api.getGoals(undefined),
+      api.getBooks(undefined, localToday),
+      api.getWants(undefined, localToday),
       api.getCheckin(localToday),
     ]);
 
@@ -192,7 +274,38 @@ export function App() {
 
     if (goalsRes.status === "fulfilled") {
       setGoals(goalsRes.value);
+    } else {
+      errors.push(
+        goalsRes.reason instanceof Error
+          ? goalsRes.reason.message
+          : "Unable to load goals."
+      );
     }
+    setGoalsLoading(false);
+
+    if (booksRes.status === "fulfilled") {
+      setBooks(booksRes.value.books);
+      setBooksSummary(booksRes.value.summary);
+    } else {
+      errors.push(
+        booksRes.reason instanceof Error
+          ? booksRes.reason.message
+          : "Unable to load bookshelf."
+      );
+    }
+    setBooksLoading(false);
+
+    if (wantsRes.status === "fulfilled") {
+      setWants(wantsRes.value.wants);
+      setWantsSummary(wantsRes.value.summary);
+    } else {
+      errors.push(
+        wantsRes.reason instanceof Error
+          ? wantsRes.reason.message
+          : "Unable to load wishlist."
+      );
+    }
+    setWantsLoading(false);
 
     if (checkinsRes.status === "fulfilled") {
       setRecentCheckins(checkinsRes.value.recent);
@@ -239,6 +352,15 @@ export function App() {
     }
   }, [activeSection, habitsDate, loadHabitsForDate]);
 
+  useEffect(() => {
+    if (activeSection !== "bookshelf" && focusedBookId !== null) {
+      setFocusedBookId(null);
+    }
+    if (activeSection !== "wants" && focusedWantId !== null) {
+      setFocusedWantId(null);
+    }
+  }, [activeSection, focusedBookId, focusedWantId]);
+
   const handleSessionLogged = useCallback(
     (result: FocusSessionMutationResult) => {
       setCockpit((prev) =>
@@ -263,9 +385,10 @@ export function App() {
           : prev
       );
       void refreshCockpit(localToday);
+      void refreshGoals();
       void refreshSuggestions(activeSection, localToday);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
   );
 
   const timer = useFocusTimer({
@@ -339,9 +462,20 @@ export function App() {
       );
       setApiError(null);
       void refreshCockpit(localToday);
+      void refreshGoals();
+      void refreshBooks(localToday);
+      void refreshWants(localToday);
       void refreshSuggestions(activeSection, localToday);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [
+      activeSection,
+      localToday,
+      refreshBooks,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+      refreshWants,
+    ]
   );
 
   const handleUpdatePillar = useCallback(
@@ -354,9 +488,20 @@ export function App() {
       );
       setApiError(null);
       void refreshCockpit(localToday);
+      void refreshGoals();
+      void refreshBooks(localToday);
+      void refreshWants(localToday);
       void refreshSuggestions(activeSection, localToday);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [
+      activeSection,
+      localToday,
+      refreshBooks,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+      refreshWants,
+    ]
   );
 
   const handleDeletePillar = useCallback(
@@ -365,9 +510,20 @@ export function App() {
       setPillars((prev) => prev.filter((item) => item.id !== id));
       setApiError(null);
       void refreshCockpit(localToday);
+      void refreshGoals();
+      void refreshBooks(localToday);
+      void refreshWants(localToday);
       void refreshSuggestions(activeSection, localToday);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [
+      activeSection,
+      localToday,
+      refreshBooks,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+      refreshWants,
+    ]
   );
 
   const handleCreateTask = useCallback(
@@ -375,10 +531,11 @@ export function App() {
       await api.createTask(payload);
       await Promise.all([
         refreshCockpit(localToday),
+        refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
   );
 
   const handleUpdateTask = useCallback(
@@ -386,10 +543,11 @@ export function App() {
       await api.updateTask(id, patch);
       await Promise.all([
         refreshCockpit(localToday),
+        refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
   );
 
   const handleToggleTask = useCallback(
@@ -397,10 +555,11 @@ export function App() {
       await api.toggleTask(id, localToday);
       await Promise.all([
         refreshCockpit(localToday),
+        refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
   );
 
   const handleDeleteTask = useCallback(
@@ -411,10 +570,18 @@ export function App() {
       }
       await Promise.all([
         refreshCockpit(localToday),
+        refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions, timer]
+    [
+      activeSection,
+      localToday,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+      timer,
+    ]
   );
 
   const syncHabitViews = useCallback(async () => {
@@ -496,15 +663,168 @@ export function App() {
     [activeSection, localToday, refreshCockpit, refreshSuggestions]
   );
 
+  const syncGoalViews = useCallback(async () => {
+    await Promise.all([
+      refreshGoals(),
+      refreshWants(localToday),
+      refreshCockpit(localToday),
+      refreshSuggestions(activeSection, localToday),
+    ]);
+  }, [
+    activeSection,
+    localToday,
+    refreshCockpit,
+    refreshGoals,
+    refreshSuggestions,
+    refreshWants,
+  ]);
+
+  const handleCreateGoal = useCallback(
+    async (payload: GoalCreate) => {
+      await api.createGoal(payload);
+      await syncGoalViews();
+    },
+    [syncGoalViews]
+  );
+
+  const handleUpdateGoal = useCallback(
+    async (id: number, patch: GoalUpdate) => {
+      await api.updateGoal(id, patch);
+      await syncGoalViews();
+    },
+    [syncGoalViews]
+  );
+
+  const handleDeleteGoal = useCallback(
+    async (id: number) => {
+      await api.deleteGoal(id);
+      if (timer.linkedGoalId === id) {
+        timer.setLinkedGoalId(null);
+      }
+      await syncGoalViews();
+    },
+    [syncGoalViews, timer]
+  );
+
+  const handleCreateMilestone = useCallback(
+    async (goalId: number, payload: MilestoneCreate) => {
+      await api.createMilestone(goalId, payload);
+      await syncGoalViews();
+    },
+    [syncGoalViews]
+  );
+
+  const handleUpdateMilestone = useCallback(
+    async (milestoneId: number, patch: MilestoneUpdate) => {
+      await api.updateMilestone(milestoneId, patch);
+      await syncGoalViews();
+    },
+    [syncGoalViews]
+  );
+
+  const handleToggleMilestone = useCallback(
+    async (milestoneId: number) => {
+      await api.toggleMilestone(milestoneId);
+      await syncGoalViews();
+    },
+    [syncGoalViews]
+  );
+
+  const handleDeleteMilestone = useCallback(
+    async (milestoneId: number) => {
+      await api.deleteMilestone(milestoneId);
+      await syncGoalViews();
+    },
+    [syncGoalViews]
+  );
+
+  const syncBookViews = useCallback(async () => {
+    await Promise.all([
+      refreshBooks(localToday),
+      refreshSuggestions(activeSection, localToday),
+    ]);
+  }, [activeSection, localToday, refreshBooks, refreshSuggestions]);
+
+  const handleCreateBook = useCallback(
+    async (payload: BookCreate) => {
+      await api.createBook(payload);
+      await syncBookViews();
+    },
+    [syncBookViews]
+  );
+
+  const handleUpdateBook = useCallback(
+    async (id: number, patch: BookUpdate) => {
+      await api.updateBook(id, patch);
+      await syncBookViews();
+    },
+    [syncBookViews]
+  );
+
+  const handleLogBookProgress = useCallback(
+    async (id: number, payload: BookProgressPayload) => {
+      await api.logBookProgress(id, payload);
+      await syncBookViews();
+    },
+    [syncBookViews]
+  );
+
+  const handleDeleteBook = useCallback(
+    async (id: number) => {
+      await api.deleteBook(id);
+      if (focusedBookId === id) {
+        setFocusedBookId(null);
+      }
+      await syncBookViews();
+    },
+    [focusedBookId, syncBookViews]
+  );
+
+  const syncWantViews = useCallback(async () => {
+    await Promise.all([
+      refreshWants(localToday),
+      refreshGoals(),
+      refreshSuggestions(activeSection, localToday),
+    ]);
+  }, [activeSection, localToday, refreshGoals, refreshSuggestions, refreshWants]);
+
+  const handleCreateWant = useCallback(
+    async (payload: WantCreate) => {
+      await api.createWant(payload);
+      await syncWantViews();
+    },
+    [syncWantViews]
+  );
+
+  const handleUpdateWant = useCallback(
+    async (id: number, patch: WantUpdate) => {
+      await api.updateWant(id, patch);
+      await syncWantViews();
+    },
+    [syncWantViews]
+  );
+
+  const handleDeleteWant = useCallback(
+    async (id: number) => {
+      await api.deleteWant(id);
+      if (focusedWantId === id) {
+        setFocusedWantId(null);
+      }
+      await syncWantViews();
+    },
+    [focusedWantId, syncWantViews]
+  );
+
   const handleDeleteSession = useCallback(
     async (sessionId: number) => {
       await api.deleteFocusSession(sessionId);
       await Promise.all([
         refreshCockpit(localToday),
+        refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
   );
 
   const handleSuggestionActionItem = useCallback(
@@ -528,6 +848,30 @@ export function App() {
           }
           break;
         }
+        case "start_goal_sprint": {
+          const matchingGoal =
+            item.action_target_id !== null &&
+            item.action_target_id !== undefined
+              ? goals.find((goal) => goal.id === item.action_target_id)
+              : undefined;
+          const targetSection: SectionId =
+            item.action_section === "goals" ? "goals" : "today";
+          setActiveSection(targetSection);
+          if (matchingGoal) {
+            timer.startGoalSprint(matchingGoal);
+          } else {
+            timer.selectMode("sprint_50");
+          }
+          break;
+        }
+        case "focus_book":
+          setFocusedBookId(item.action_target_id ?? null);
+          setActiveSection("bookshelf");
+          break;
+        case "focus_want":
+          setFocusedWantId(item.action_target_id ?? null);
+          setActiveSection("wants");
+          break;
         case "focus_checkin":
           setActiveSection("today");
           requestAnimationFrame(() => {
@@ -551,7 +895,7 @@ export function App() {
           break;
       }
     },
-    [cockpit?.tasks, timer]
+    [cockpit?.tasks, goals, timer]
   );
 
   const isConnected = health?.status === "ok";
@@ -605,6 +949,12 @@ export function App() {
                   void refreshSuggestions(activeSection, localToday);
                   if (activeSection === "habits") {
                     void loadHabitsForDate(habitsDate);
+                  } else if (activeSection === "goals") {
+                    void refreshGoals();
+                  } else if (activeSection === "bookshelf") {
+                    void refreshBooks(localToday);
+                  } else if (activeSection === "wants") {
+                    void refreshWants(localToday);
                   }
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 px-2.5 py-1 text-xs font-medium hover:bg-amber-500/15 transition-colors"
@@ -681,6 +1031,55 @@ export function App() {
             onUpdateHabit={handleUpdateHabit}
             onDeleteHabit={handleDeleteHabit}
           />
+        ) : activeSection === "goals" ? (
+          <GoalsView
+            goals={goals}
+            pillars={pillars}
+            wants={wants}
+            loading={goalsLoading}
+            activeTimerGoalId={
+              timer.status !== "idle" ? timer.linkedGoalId : null
+            }
+            onRefresh={refreshGoals}
+            onCreateGoal={handleCreateGoal}
+            onUpdateGoal={handleUpdateGoal}
+            onDeleteGoal={handleDeleteGoal}
+            onCreateMilestone={handleCreateMilestone}
+            onUpdateMilestone={handleUpdateMilestone}
+            onToggleMilestone={handleToggleMilestone}
+            onDeleteMilestone={handleDeleteMilestone}
+            onLaunchGoalSprint={timer.startGoalSprint}
+            onLaunchGoalFocus={timer.startGoalFocus}
+          />
+        ) : activeSection === "bookshelf" ? (
+          <BookshelfView
+            books={books}
+            summary={booksSummary}
+            pillars={pillars}
+            loading={booksLoading}
+            focusedBookId={focusedBookId}
+            onClearFocusedBook={() => setFocusedBookId(null)}
+            onRefresh={() => refreshBooks(localToday)}
+            onCreateBook={handleCreateBook}
+            onUpdateBook={handleUpdateBook}
+            onLogProgress={handleLogBookProgress}
+            onDeleteBook={handleDeleteBook}
+          />
+        ) : activeSection === "wants" ? (
+          <WantsView
+            wants={wants}
+            summary={wantsSummary}
+            pillars={pillars}
+            goals={goals}
+            loading={wantsLoading}
+            todayDate={localToday}
+            focusedWantId={focusedWantId}
+            onClearFocusedWant={() => setFocusedWantId(null)}
+            onRefresh={() => refreshWants(localToday)}
+            onCreateWant={handleCreateWant}
+            onUpdateWant={handleUpdateWant}
+            onDeleteWant={handleDeleteWant}
+          />
         ) : activeSection === "settings" ? (
           <SettingsView
             settings={settings}
@@ -694,7 +1093,7 @@ export function App() {
           />
         ) : (
           <SectionPreview
-            section={activeSection}
+            section="progress"
             pillars={pillars}
             settings={settings}
             health={health}
