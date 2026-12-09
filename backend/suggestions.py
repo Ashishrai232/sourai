@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
+from backend.growth_metrics import fetch_books, fetch_goals, fetch_wants
 from backend.routes_cockpit import compute_office_summary
 from backend.streaks import week_bounds
 from backend.validation import today_local_date, validate_iso_date
@@ -159,6 +160,56 @@ def _collect_context(conn: sqlite3.Connection, target_date: str) -> dict[str, An
         (target_date,),
     ).fetchone()
 
+    goals_active = fetch_goals(conn, target_date, status="active")
+    soon_cutoff = (date.fromisoformat(target_date) + timedelta(days=7)).isoformat()
+    behind_goal = next(
+        (
+            g
+            for g in goals_active
+            if g.get("is_overdue")
+            or (
+                g.get("target_date") is not None
+                and str(g["target_date"]) <= soon_cutoff
+                and int(g.get("progress_pct", 0)) < 100
+            )
+        ),
+        None,
+    )
+    next_sprint_goal = next(
+        (
+            g
+            for g in goals_active
+            if g.get("is_sprint_50") and not g.get("beat_timebox")
+        ),
+        None,
+    )
+
+    reading_books_list = fetch_books(conn, target_date, status="reading")
+    to_read_books_list = fetch_books(conn, target_date, status="to_read")
+    all_wants = fetch_wants(conn, target_date)
+    wants_active = [w for w in all_wants if w.get("status") in ("waiting", "approved")]
+    ready_cooling_want = next(
+        (
+            w
+            for w in wants_active
+            if w.get("status") == "waiting" and w.get("is_cooling_off_complete")
+        ),
+        None,
+    )
+    unlocked_reward_want = next(
+        (w for w in wants_active if w.get("is_reward_unlocked")),
+        None,
+    )
+    cooling_candidates = [
+        w
+        for w in wants_active
+        if w.get("status") == "waiting"
+        and w.get("cooling_off_days_left") is not None
+        and int(w["cooling_off_days_left"]) > 0
+    ]
+    cooling_candidates.sort(key=lambda w: int(w["cooling_off_days_left"]))
+    next_cooling_want = cooling_candidates[0] if cooling_candidates else None
+
     return {
         "target_date": target_date,
         "settings": settings,
@@ -192,18 +243,19 @@ def _collect_context(conn: sqlite3.Connection, target_date: str) -> dict[str, An
         ),
         "closest_habit_to_target": closest_habit_to_target,
         "today_checkin": dict(today_checkin) if today_checkin is not None else None,
-        "active_goals": _scalar(
-            conn, "SELECT COUNT(*) FROM goals WHERE status = 'active'"
-        ),
-        "reading_books": _scalar(
-            conn, "SELECT COUNT(*) FROM books WHERE status = 'reading'"
-        ),
-        "to_read_books": _scalar(
-            conn, "SELECT COUNT(*) FROM books WHERE status = 'to_read'"
-        ),
-        "waiting_wants": _scalar(
-            conn, "SELECT COUNT(*) FROM wants WHERE status = 'waiting'"
-        ),
+        "goals_active": goals_active,
+        "behind_goal": behind_goal,
+        "next_sprint_goal": next_sprint_goal,
+        "active_goals": len(goals_active),
+        "reading_books_list": reading_books_list,
+        "to_read_books_list": to_read_books_list,
+        "reading_books": len(reading_books_list),
+        "to_read_books": len(to_read_books_list),
+        "wants_active": wants_active,
+        "ready_cooling_want": ready_cooling_want,
+        "unlocked_reward_want": unlocked_reward_want,
+        "next_cooling_want": next_cooling_want,
+        "waiting_wants": sum(1 for w in wants_active if w.get("status") == "waiting"),
         "focus_sessions": _scalar(conn, "SELECT COUNT(*) FROM focus_sessions"),
         "focus_minutes_today": _scalar(
             conn,
@@ -299,6 +351,22 @@ def _today_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
                 "Open Goals",
                 "goals",
                 action_intent="navigate",
+            )
+        )
+    elif ctx["next_sprint_goal"] is not None:
+        sprint_goal = ctx["next_sprint_goal"]
+        items.append(
+            _item(
+                "today-launch-goal-sprint-50",
+                "today",
+                f'Launch 50m sprint on goal: "{sprint_goal["title"]}"',
+                "Time-box this 1-hour goal at 50 minutes to beat the clock and build momentum.",
+                "50-Min Goal",
+                "high",
+                "Start 50m Sprint",
+                "today",
+                action_intent="start_goal_sprint",
+                action_target_id=int(sprint_goal["id"]),
             )
         )
 
@@ -449,6 +517,290 @@ def _habits_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def _goals_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build live date-aware suggestions for the Goals & Milestones section."""
+    items: list[dict[str, Any]] = []
+    next_sprint_goal = ctx["next_sprint_goal"]
+    behind_goal = ctx["behind_goal"]
+    unlocked_reward = ctx["unlocked_reward_want"]
+    active_goals = ctx["active_goals"]
+    office = ctx["office_summary"]
+
+    if next_sprint_goal is not None:
+        items.append(
+            _item(
+                "goals-sprint-50-ready",
+                "goals",
+                f'Launch 50m sprint on goal: "{next_sprint_goal["title"]}"',
+                f'Estimated {next_sprint_goal.get("estimated_minutes", 60)}m goal time-boxed to {next_sprint_goal.get("timebox_minutes", 50)}m. Beat the clock in one focused block.',
+                "50-Min Sprint",
+                "high",
+                "Start 50m Sprint",
+                "today",
+                action_intent="start_goal_sprint",
+                action_target_id=int(next_sprint_goal["id"]),
+            )
+        )
+
+    if behind_goal is not None:
+        due_str = behind_goal.get("target_date") or ctx["target_date"]
+        label = "Overdue target" if behind_goal.get("is_overdue") else f"Due {due_str}"
+        items.append(
+            _item(
+                "goals-behind-schedule",
+                "goals",
+                f'Check milestones for "{behind_goal["title"]}" ({behind_goal["progress_pct"]}%)',
+                f"{label} — complete the next milestone or link a 50-min sprint to stay on pace.",
+                "Due Soon",
+                "high",
+                "Review Milestones",
+                "goals",
+                action_intent="focus_goal",
+                action_target_id=int(behind_goal["id"]),
+            )
+        )
+
+    if unlocked_reward is not None:
+        items.append(
+            _item(
+                "goals-reward-unlocked",
+                "goals",
+                f'Completed goal unlocked reward: "{unlocked_reward["title"]}"',
+                "Your milestone discipline paid off—review or claim this wishlist reward in Wants.",
+                "Reward Unlocked",
+                "medium",
+                "Open Wants",
+                "wants",
+                action_intent="focus_want",
+                action_target_id=int(unlocked_reward["id"]),
+            )
+        )
+
+    if len(items) < 2:
+        items.append(
+            _item(
+                "goals-sprint-50",
+                "goals",
+                'Use 50-minute "1-hour goal" sprints',
+                f"{ctx['open_tasks']} open task(s) in queue. Flag a 60-minute goal as a 50m sprint and launch it directly into the timer.",
+                "50-Min Challenge",
+                "high" if active_goals == 0 else "medium",
+                "Go to Today",
+                "today",
+                action_intent="start_sprint"
+                if ctx["next_sprint_task"] is not None
+                else "navigate",
+                action_target_id=(
+                    int(ctx["next_sprint_task"]["id"])
+                    if ctx["next_sprint_task"] is not None
+                    else None
+                ),
+            )
+        )
+
+    if len(items) < 2:
+        items.append(
+            _item(
+                "goals-milestones",
+                "goals",
+                (
+                    "Break long-term ambitions into small milestones"
+                    if active_goals == 0
+                    else f"Keep {active_goals} active goal{'s' if active_goals != 1 else ''} moving via milestones"
+                ),
+                f"{ctx['focus_minutes_today']}m focused today ({office['completed_cycles']}/{office['target_cycles']} Office cycles). Pair milestones with a Life Pillar.",
+                "Milestones",
+                "medium",
+                "Check Wants Rewards",
+                "wants",
+            )
+        )
+
+    return items
+
+
+def _bookshelf_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build live date-aware suggestions for the Bookshelf section."""
+    items: list[dict[str, Any]] = []
+    reading_books_list = ctx["reading_books_list"]
+    to_read_books_list = ctx["to_read_books_list"]
+    cfg = ctx["settings"]
+
+    unlogged_reading = next(
+        (b for b in reading_books_list if int(b.get("pages_read_today", 0)) == 0),
+        None,
+    )
+
+    if unlogged_reading is not None:
+        items.append(
+            _item(
+                "bookshelf-log-today",
+                "bookshelf",
+                f'Log today\'s pages for "{unlogged_reading["title"]}"',
+                f"{unlogged_reading['current_page']}/{unlogged_reading['total_pages']} pages ({unlogged_reading['progress_pct']}%). A quick +10 pages keeps your reading pace alive.",
+                "Reading Now",
+                "high",
+                "Log +Pages",
+                "bookshelf",
+                action_intent="focus_book",
+                action_target_id=int(unlogged_reading["id"]),
+            )
+        )
+    elif reading_books_list:
+        lead_book = reading_books_list[0]
+        eta = lead_book.get("estimated_finish_date")
+        eta_text = f" · est. finish {eta}" if eta else ""
+        items.append(
+            _item(
+                "bookshelf-pace-celebrate",
+                "bookshelf",
+                f'{lead_book["pages_read_today"]}p logged today on "{lead_book["title"]}"',
+                f"Current pace: {lead_book.get('pages_per_day', 0)} pages/day{eta_text}. Capture a 1-line takeaway while fresh.",
+                "On Pace",
+                "low",
+                "Open Book Notes",
+                "bookshelf",
+                action_intent="focus_book",
+                action_target_id=int(lead_book["id"]),
+            )
+        )
+    elif to_read_books_list:
+        next_book = to_read_books_list[0]
+        items.append(
+            _item(
+                "bookshelf-start-queued",
+                "bookshelf",
+                f'Move "{next_book["title"]}" into Reading Now',
+                f"Queued by {next_book.get('author') or 'Unknown Author'} ({next_book['total_pages']} pages). Start tracking daily pace & ETA.",
+                "To-Read Queue",
+                "high",
+                "Start Reading",
+                "bookshelf",
+                action_intent="focus_book",
+                action_target_id=int(next_book["id"]),
+            )
+        )
+    else:
+        items.append(
+            _item(
+                "bookshelf-active-read",
+                "bookshelf",
+                "Add your first book to Reading Now",
+                "Track pages read daily, automatic pace (pages/day), estimated finish date, and key takeaways locally in SQLite.",
+                "Mind & Reading",
+                "high",
+                "Start Reading Block",
+                "today",
+            )
+        )
+
+    items.append(
+        _item(
+            "bookshelf-takeaways",
+            "bookshelf",
+            "Pair reading blocks with your Mind & Reading pillar",
+            f"You logged {ctx['focus_minutes_today']}m of focus today. Even one {cfg['office_work_minutes']}-minute focus block builds steady reading velocity.",
+            "Reading Pace",
+            "medium",
+            "View Progress",
+            "progress",
+        )
+    )
+    return items
+
+
+def _wants_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build live date-aware suggestions for the Wants / Wishlist section."""
+    items: list[dict[str, Any]] = []
+    unlocked_reward = ctx["unlocked_reward_want"]
+    ready_cooling = ctx["ready_cooling_want"]
+    next_cooling = ctx["next_cooling_want"]
+    office = ctx["office_summary"]
+
+    if unlocked_reward is not None:
+        items.append(
+            _item(
+                "wants-reward-unlocked",
+                "wants",
+                f'Goal completed! Reward unlocked: "{unlocked_reward["title"]}"',
+                f'Linked goal "{unlocked_reward.get("reward_goal_title") or "Goal"}" is complete—review or mark it acquired.',
+                "Reward Unlocked",
+                "high",
+                "Review Reward",
+                "wants",
+                action_intent="focus_want",
+                action_target_id=int(unlocked_reward["id"]),
+            )
+        )
+
+    if ready_cooling is not None:
+        items.append(
+            _item(
+                "wants-cooling-ready",
+                "wants",
+                f'Cooling-off complete for "{ready_cooling["title"]}"',
+                f"Cooling-off period ended ({ready_cooling.get('cooling_off_date')}). Decide intentionally: approve, acquire, or skip.",
+                "Ready to Decide",
+                "high",
+                "Review Want",
+                "wants",
+                action_intent="focus_want",
+                action_target_id=int(ready_cooling["id"]),
+            )
+        )
+    elif next_cooling is not None:
+        days_left = int(next_cooling["cooling_off_days_left"])
+        items.append(
+            _item(
+                "wants-cooling-countdown",
+                "wants",
+                f'{days_left}d left in cooling-off for "{next_cooling["title"]}"',
+                f"Pause until {next_cooling.get('cooling_off_date')} before deciding—curbing impulse buys keeps upgrades intentional.",
+                "Cooling-Off",
+                "medium",
+                "Inspect Want",
+                "wants",
+                action_intent="focus_want",
+                action_target_id=int(next_cooling["id"]),
+            )
+        )
+
+    if len(items) < 2:
+        waiting = ctx["waiting_wants"]
+        items.append(
+            _item(
+                "wants-cooling-off",
+                "wants",
+                "Protect intentional spending with cooling-off dates",
+                (
+                    "Assign a cooling-off date to every new want so impulse urges settle before you commit."
+                    if waiting == 0
+                    else f"{waiting} wishlist item{'s are' if waiting != 1 else ' is'} currently in cooling-off review."
+                ),
+                "Cooling-Off",
+                "high" if waiting > 0 else "medium",
+                "Link to Goals",
+                "goals",
+            )
+        )
+
+    if len(items) < 2:
+        items.append(
+            _item(
+                "wants-goal-rewards",
+                "wants",
+                "Turn meaningful wants into milestone rewards",
+                f"Complete {ctx['open_tasks']} open task(s) or {office['remaining_cycles']} remaining Office cycle(s) before approving upgrades.",
+                "Reward Loop",
+                "medium",
+                "Open Today",
+                "today",
+            )
+        )
+
+    return items
+
+
 def get_suggestions(
     conn: sqlite3.Connection, section: str, target_date: str | None = None
 ) -> list[dict[str, Any]]:
@@ -470,10 +822,6 @@ def get_suggestions(
     total_pillars = ctx["total_pillars"]
     open_tasks = ctx["open_tasks"]
     active_habits = ctx["active_habits"]
-    active_goals = ctx["active_goals"]
-    reading_books = ctx["reading_books"]
-    to_read_books = ctx["to_read_books"]
-    waiting_wants = ctx["waiting_wants"]
     focus_sessions = ctx["focus_sessions"]
     focus_minutes_today = ctx["focus_minutes_today"]
 
@@ -488,100 +836,13 @@ def get_suggestions(
         return _habits_suggestions(ctx)
 
     if section == "goals":
-        return [
-            _item(
-                "goals-sprint-50",
-                "goals",
-                'Use 50-minute "1-hour goal" sprints',
-                f"{open_tasks} open task(s) in queue. Tag a 60-minute task with a 50-minute time-box and launch it straight from Today.",
-                "50-Min Challenge",
-                "high",
-                "Go to Today",
-                "today",
-                action_intent="start_sprint"
-                if ctx["next_sprint_task"] is not None
-                else "navigate",
-                action_target_id=(
-                    int(ctx["next_sprint_task"]["id"])
-                    if ctx["next_sprint_task"] is not None
-                    else None
-                ),
-            ),
-            _item(
-                "goals-milestones",
-                "goals",
-                (
-                    "Break long-term ambitions into small milestones"
-                    if active_goals == 0
-                    else f"Keep {active_goals} active goal{'s' if active_goals != 1 else ''} moving via milestones"
-                ),
-                f"{focus_minutes_today}m focused today ({office['completed_cycles']}/{office['target_cycles']} Office cycles). Pair milestones with a Life Pillar.",
-                "Milestones",
-                "medium",
-                "Check Wants Rewards",
-                "wants",
-            ),
-        ]
+        return _goals_suggestions(ctx)
 
     if section == "bookshelf":
-        return [
-            _item(
-                "bookshelf-active-read",
-                "bookshelf",
-                (
-                    "Pick one active book to read now"
-                    if reading_books == 0
-                    else f"Stay steady on {reading_books} active book{'s' if reading_books != 1 else ''}"
-                ),
-                (
-                    f"You have {to_read_books} book(s) queued. Moving one into Reading Now unlocks daily page-pace tracking."
-                    if reading_books == 0
-                    else "Log quick +pages updates after each reading session and capture 1-sentence takeaways while fresh."
-                ),
-                "Mind & Reading",
-                "high",
-                "Start Reading Block",
-                "today",
-            ),
-            _item(
-                "bookshelf-takeaways",
-                "bookshelf",
-                "Pair reading blocks with your Mind & Reading pillar",
-                f"You logged {focus_minutes_today}m of focus today. Even one {work_mins}-minute focus block builds steady reading velocity.",
-                "Reading Pace",
-                "medium",
-                "View Progress",
-                "progress",
-            ),
-        ]
+        return _bookshelf_suggestions(ctx)
 
     if section == "wants":
-        return [
-            _item(
-                "wants-cooling-off",
-                "wants",
-                "Protect intentional spending with cooling-off dates",
-                (
-                    "Assign a cooling-off date to every new want so impulse urges settle before you commit."
-                    if waiting_wants == 0
-                    else f"{waiting_wants} wishlist item{'s are' if waiting_wants != 1 else ' is'} currently in waiting/cooling-off review."
-                ),
-                "Cooling-Off",
-                "high",
-                "Link to Goals",
-                "goals",
-            ),
-            _item(
-                "wants-goal-rewards",
-                "wants",
-                "Turn meaningful wants into milestone rewards",
-                f"Complete {open_tasks} open task(s) or {office['remaining_cycles']} remaining Office cycle(s) before approving big upgrades.",
-                "Reward Loop",
-                "medium",
-                "Open Today",
-                "today",
-            ),
-        ]
+        return _wants_suggestions(ctx)
 
     if section == "progress":
         checkin_status = (
