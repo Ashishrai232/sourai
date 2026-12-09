@@ -6,8 +6,8 @@ updated: 2026-12-08T12:27:00+05:30
 
 # Roadmap
 
-> **Current Phase:** 3 - Goals, Visual Bookshelf & Wants (Wishlist)
-> **Status:** Planned (Ready to execute)
+> **Current Phase:** 4 - Progress Analytics & Graph Views (Daily / Weekly / Monthly / Yearly)
+> **Status:** Phase 3 Complete & Verified; Ready to plan Phase 4
 
 ## Must-Haves (from SPEC)
 
@@ -47,20 +47,20 @@ updated: 2026-12-08T12:27:00+05:30
 ---
 
 ### Phase 3: Goals, Visual Bookshelf & Wants (Wishlist)
-**Status:** 🔄 Planned (Ready to execute)
+**Status:** ✅ Complete
 **Depends on:** Phase 2
 **Objective:** Implement Goals & Milestones (linked to tasks/habits + 50-min sprints), the visual Bookshelf (To-Read/Reading/Completed, `+pages` quick logger, pace, takeaways), and the Wants/Wishlist module with priority, reward goal links, and cooling-off dates.
 **Requirements:** REQ-07, REQ-08, REQ-09, REQ-16, REQ-18
 **Plans:**
-- [ ] `1-PLAN.md` (Wave 1): Schema v3 migration, validation extensions, growth metrics engine, and goal sprint completion hook
-- [ ] `2-PLAN.md` (Wave 1): Phase 3 TypeScript contracts, typed API client, and Focus Timer goal sprint support
-- [ ] `3-PLAN.md` (Wave 2): Phase 3 REST API (`routes_growth.py`), server routing wiring, and live growth suggestions
-- [ ] `4-PLAN.md` (Wave 2): Goals & Milestones Manager UI with automatic progress and 50-min sprint launch
-- [ ] `5-PLAN.md` (Wave 2): Visual Bookshelf Tracker UI with `+pages` logging, pace, ETA, rating, and takeaways
-- [ ] `6-PLAN.md` (Wave 2): Intentional Wants / Wishlist Tracker UI with cooling-off countdown and reward goal linkage
-- [ ] `7-PLAN.md` (Wave 3): Phase 3 backend integration tests for Goals, Bookshelf, Wants, Suggestions, and restart durability
-- [ ] `8-PLAN.md` (Wave 3): `App.tsx` Phase 3 module wiring, cross-module sync, `SuggestionBar` intents, and `SectionPreview` cleanup
-- [ ] `9-PLAN.md` (Wave 4): Extended `verify_stack.py` E2E verification and full empirical backend/frontend quality gate
+- [x] `1-PLAN.md` (Wave 1): Schema v3 migration, validation extensions, growth metrics engine, and goal sprint completion hook
+- [x] `2-PLAN.md` (Wave 1): Phase 3 TypeScript contracts, typed API client, and Focus Timer goal sprint support
+- [x] `3-PLAN.md` (Wave 2): Phase 3 REST API (`routes_growth.py`), server routing wiring, and live growth suggestions
+- [x] `4-PLAN.md` (Wave 2): Goals & Milestones Manager UI with automatic progress and 50-min sprint launch
+- [x] `5-PLAN.md` (Wave 2): Visual Bookshelf Tracker UI with `+pages` logging, pace, ETA, rating, and takeaways
+- [x] `6-PLAN.md` (Wave 2): Intentional Wants / Wishlist Tracker UI with cooling-off countdown and reward goal linkage
+- [x] `7-PLAN.md` (Wave 3): Phase 3 backend integration tests for Goals, Bookshelf, Wants, Suggestions, and restart durability
+- [x] `8-PLAN.md` (Wave 3): `App.tsx` Phase 3 module wiring, cross-module sync, `SuggestionBar` intents, and `SectionPreview` cleanup
+- [x] `9-PLAN.md` (Wave 4): Extended `verify_stack.py` E2E verification and full empirical backend/frontend quality gate
 
 ---
 
@@ -86,6 +86,6 @@ updated: 2026-12-08T12:27:00+05:30
 |-------|--------|-------|----------|
 | 1 - Foundation & DB | ✅ | 3/3 | 2026-12-08 |
 | 2 - Cockpit, Habits & Timer | ✅ | 6/6 | 2026-12-08 |
-| 3 - Goals, Books & Wants | ⬜ | 0 | — |
+| 3 - Goals, Books & Wants | ✅ | 9/9 | 2026-12-09 |
 | 4 - Analytics & Graph Views | ⬜ | 0 | — |
 | 5 - Backup, Templates & Polish | ⬜ | 0 | — |
