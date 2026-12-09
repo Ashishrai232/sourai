@@ -26,6 +26,7 @@ from backend.db import (
     utc_now_iso,
 )
 from backend.routes_cockpit import dispatch_cockpit_route
+from backend.routes_growth import dispatch_growth_route
 from backend.suggestions import VALID_SECTIONS, get_suggestions
 from backend.validation import (
     BadRequestError as _BadRequestError,
@@ -344,6 +345,9 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
                     return
 
                 if dispatch_cockpit_route(self, conn, method, path, query):
+                    return
+
+                if dispatch_growth_route(self, conn, method, path, query):
                     return
 
             self._send_error_json(404, "not_found", "Endpoint not found.")

@@ -44,7 +44,6 @@ _FOCUS_MODES: tuple[str, ...] = (
     "stopwatch",
 )
 _FOCUS_STATUSES: tuple[str, ...] = ("completed", "interrupted", "active")
-_GOAL_STATUSES: tuple[str, ...] = ("active", "completed", "paused", "archived")
 
 _TASK_CREATE_KEYS = frozenset(
     {
@@ -171,34 +170,6 @@ def _parse_int_query(query: dict[str, list[str]], key: str, min_val: int = 1, ma
             f"Query parameter '{key}' must be between {min_val} and {max_val}.",
         )
     return val
-
-
-def _serialize_goal(row: sqlite3.Row) -> dict[str, Any]:
-    """Serialize a goals row (with joined pillar metadata)."""
-    return {
-        "id": int(row["id"]),
-        "title": row["title"],
-        "description": row["description"],
-        "pillar_id": int(row["pillar_id"]) if row["pillar_id"] is not None else None,
-        "pillar_name": row["pillar_name"],
-        "pillar_color": row["pillar_color"],
-        "status": row["status"],
-        "target_date": row["target_date"],
-        "estimated_minutes": (
-            int(row["estimated_minutes"])
-            if row["estimated_minutes"] is not None
-            else None
-        ),
-        "timebox_minutes": (
-            int(row["timebox_minutes"])
-            if row["timebox_minutes"] is not None
-            else None
-        ),
-        "beat_timebox": bool(row["beat_timebox"]),
-        "completed_at": row["completed_at"],
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
-    }
 
 
 def _serialize_task(row: sqlite3.Row) -> dict[str, Any]:
@@ -526,33 +497,6 @@ def compute_office_summary(
         "reminder_level": reminder_level,
         "reminder_message": reminder_message,
     }
-
-
-def _handle_get_goals(
-    handler: Any, conn: sqlite3.Connection, query: dict[str, list[str]]
-) -> None:
-    """Handle GET /api/goals."""
-    raw_status = _query_one(query, "status")
-    where_sql = ""
-    params: list[Any] = []
-    if raw_status is not None and raw_status.strip() != "":
-        cleaned = raw_status.strip()
-        if cleaned != "all":
-            status = validate_enum(cleaned, "status", _GOAL_STATUSES)
-            where_sql = "WHERE g.status = ?"
-            params.append(status)
-
-    rows = conn.execute(
-        f"""
-        SELECT g.*, p.name AS pillar_name, p.color AS pillar_color
-        FROM goals g
-        LEFT JOIN pillars p ON p.id = g.pillar_id
-        {where_sql}
-        ORDER BY g.created_at DESC, g.id DESC
-        """,
-        params,
-    ).fetchall()
-    handler._send_json(200, {"goals": [_serialize_goal(r) for r in rows]})
 
 
 def _handle_get_tasks(
@@ -1949,10 +1893,6 @@ def dispatch_cockpit_route(
     """Dispatch Phase 2 cockpit routes; return True if handled, False otherwise."""
     if path == "/api/cockpit" and method == "GET":
         _handle_get_cockpit(handler, conn, query)
-        return True
-
-    if path == "/api/goals" and method == "GET":
-        _handle_get_goals(handler, conn, query)
         return True
 
     if path == "/api/tasks":
