@@ -6,6 +6,12 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
+from backend.analytics import (
+    compute_daily_series,
+    compute_mood_focus_correlation,
+    compute_pillar_balance,
+    get_weekly_analytics,
+)
 from backend.growth_metrics import fetch_books, fetch_goals, fetch_wants
 from backend.routes_cockpit import compute_office_summary
 from backend.streaks import week_bounds
@@ -801,6 +807,283 @@ def _wants_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def _progress_suggestions(
+    conn: sqlite3.Connection, ctx: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Build live analytics-driven insights for the Progress & Analytics section."""
+    target_date = ctx["target_date"]
+    target_dt = date.fromisoformat(target_date)
+    start_30d = (target_dt - timedelta(days=29)).isoformat()
+
+    weekly = get_weekly_analytics(conn, target_date)
+    weekly_summary = weekly["summary"]
+    office = ctx["office_summary"]
+    cfg = ctx["settings"]
+    items: list[dict[str, Any]] = []
+
+    # 1. Weekly habit consistency vs target
+    active_habits = int(weekly_summary.get("habits_total", 0))
+    weekly_targets_met = int(weekly_summary.get("weekly_targets_met", 0))
+    consistency_pct = int(weekly_summary.get("habit_consistency_pct", 0))
+    habits_done = int(weekly_summary.get("habits_done", 0))
+    if active_habits > 0:
+        if consistency_pct < 70:
+            items.append(
+                _item(
+                    "progress-weekly-consistency",
+                    "progress",
+                    f"Weekly habit consistency at {consistency_pct}% ({weekly_targets_met}/{active_habits} targets met)",
+                    f"{habits_done} routine checkoff(s) logged during {weekly['period']['label']}. Complete today's remaining habits to lift your weekly pace.",
+                    "Consistency",
+                    "high",
+                    "Open Routines",
+                    "habits",
+                    action_intent="navigate",
+                )
+            )
+        else:
+            items.append(
+                _item(
+                    "progress-weekly-consistency",
+                    "progress",
+                    f"{consistency_pct}% weekly consistency · {weekly_targets_met}/{active_habits} targets met",
+                    f"{habits_done} completed/frozen routine checkoff(s) across {weekly['period']['label']}. Inspect day-by-day momentum in Weekly view.",
+                    "Consistency",
+                    "low",
+                    "Weekly View",
+                    "progress",
+                    action_intent="open_progress_weekly",
+                )
+            )
+
+    # 2. Best & weakest Life Pillar (30-day rolling window)
+    pillars = compute_pillar_balance(conn, start_30d, target_date)
+    ranked_pillars = sorted(
+        pillars, key=lambda p: (-int(p["activity_points"]), int(p["pillar_id"]))
+    )
+    if len(ranked_pillars) >= 2:
+        best = ranked_pillars[0]
+        weakest = ranked_pillars[-1]
+        if (
+            int(best["activity_points"]) > 0
+            and int(weakest["pillar_id"]) != int(best["pillar_id"])
+        ):
+            items.append(
+                _item(
+                    "progress-pillar-balance",
+                    "progress",
+                    f'{best["pillar_name"]} leads ({best["share_pct"]}%) · {weakest["pillar_name"]} is quietest',
+                    (
+                        f'Last 30d in {best["pillar_name"]}: {best["tasks_completed"]} task(s), '
+                        f'{best["habits_done"]} habit(s), {best["focus_minutes"]}m focus vs '
+                        f'{weakest["activity_points"]} pt(s) in {weakest["pillar_name"]}.'
+                    ),
+                    "Pillar Balance",
+                    "medium",
+                    "Balance in Goals",
+                    "goals",
+                    action_intent="navigate",
+                )
+            )
+
+    # 3. Office 50-10 pace
+    weekly_office_cycles = int(weekly_summary.get("office_cycles", 0))
+    weekly_office_days_met = int(weekly_summary.get("office_days_target_met", 0))
+    if not office["is_target_met"] and int(office["remaining_cycles"]) > 0:
+        items.append(
+            _item(
+                "progress-office-pace",
+                "progress",
+                f"Office 50-10 pace: {office['completed_cycles']}/{office['target_cycles']} cycles today ({weekly_office_cycles} this week)",
+                (
+                    f"{office['remaining_cycles']} cycle(s) ({office['remaining_work_minutes']}m) left toward your "
+                    f"{cfg['office_target_hours']}h daily target ({weekly_office_days_met}/7 target day(s) this week)."
+                ),
+                "Office 50-10",
+                "high" if int(office["completed_cycles"]) > 0 else "medium",
+                "Start Office 50-10",
+                "today",
+                action_intent="start_office",
+            )
+        )
+    else:
+        items.append(
+            _item(
+                "progress-office-pace",
+                "progress",
+                f"Office 50-10 target hit today ({office['completed_cycles']}/{office['target_cycles']} · {weekly_office_cycles} this week)",
+                (
+                    f"{office['logged_work_minutes']}m of office focus logged on {target_date} "
+                    f"across {weekly_office_days_met} target-met day(s) this week."
+                ),
+                "Office 50-10",
+                "low",
+                "Daily View",
+                "progress",
+                action_intent="open_progress_daily",
+            )
+        )
+
+    # 4. Mood-Focus correlation (30-day rolling window)
+    rolling_days = compute_daily_series(conn, start_30d, target_date)
+    corr = compute_mood_focus_correlation(rolling_days)
+    has_corr_signal = int(corr["logged_days"]) >= 3 and any(
+        corr.get(key) is not None
+        for key in (
+            "avg_focus_high_energy",
+            "avg_focus_low_energy",
+            "avg_focus_high_mood",
+            "avg_focus_low_mood",
+            "pearson_energy_focus",
+            "pearson_mood_focus",
+        )
+    )
+    if has_corr_signal:
+        if (
+            corr["avg_focus_high_energy"] is not None
+            and corr["avg_focus_low_energy"] is not None
+        ):
+            corr_title = (
+                f"Energy-focus link: {corr['avg_focus_high_energy']}m focus on high-energy days "
+                f"vs {corr['avg_focus_low_energy']}m on lower days"
+            )
+        elif (
+            corr["avg_focus_high_mood"] is not None
+            and corr["avg_focus_low_mood"] is not None
+        ):
+            corr_title = (
+                f"Mood-focus link: {corr['avg_focus_high_mood']}m focus on high-mood days "
+                f"vs {corr['avg_focus_low_mood']}m on lower days"
+            )
+        elif corr["pearson_energy_focus"] is not None:
+            corr_title = f"Energy-focus correlation r={corr['pearson_energy_focus']} across {corr['logged_days']} days"
+        elif corr["pearson_mood_focus"] is not None:
+            corr_title = f"Mood-focus correlation r={corr['pearson_mood_focus']} across {corr['logged_days']} days"
+        else:
+            corr_title = (
+                f"Mood & Energy trend ({corr['logged_days']}d logged · "
+                f"avg mood {corr['avg_mood']}/5 · energy {corr['avg_energy']}/5)"
+            )
+        items.append(
+            _item(
+                "progress-mood-focus-correlation",
+                "progress",
+                corr_title,
+                str(corr["insight"]),
+                "Mood × Focus",
+                "medium",
+                "Monthly Trends",
+                "progress",
+                action_intent="open_progress_monthly",
+            )
+        )
+    elif ctx["today_checkin"] is None:
+        items.append(
+            _item(
+                "progress-mood-checkin-prompt",
+                "progress",
+                "Log today's Mood & Energy to unlock correlation trends",
+                str(corr["insight"]),
+                "Check-In",
+                "medium",
+                "Check In Now",
+                "today",
+                action_intent="focus_checkin",
+            )
+        )
+
+    # 5. Reading streak & weekly velocity
+    read_date_rows = conn.execute(
+        """
+        SELECT DISTINCT log_date
+        FROM book_logs
+        WHERE log_date <= ? AND pages_read > 0
+        ORDER BY log_date DESC
+        """,
+        (target_date,),
+    ).fetchall()
+    read_dates = {str(r["log_date"]) for r in read_date_rows}
+    reading_streak = 0
+    cursor_day = (
+        target_dt if target_date in read_dates else (target_dt - timedelta(days=1))
+    )
+    while cursor_day.isoformat() in read_dates:
+        reading_streak += 1
+        cursor_day -= timedelta(days=1)
+
+    week_pages = int(weekly_summary.get("pages_read", 0))
+    if reading_streak >= 2 or week_pages > 0:
+        reading_books = ctx["reading_books_list"]
+        lead_book = reading_books[0] if reading_books else None
+        if reading_streak >= 2:
+            read_title = f"{reading_streak}-day reading streak · {week_pages} pages this week"
+        else:
+            read_title = f"{week_pages} pages read this week ({weekly['period']['label']})"
+        if lead_book is not None:
+            read_desc = (
+                f'Active book "{lead_book["title"]}" is at {lead_book["current_page"]}/{lead_book["total_pages"]} '
+                f'pages ({lead_book["progress_pct"]}%). Keep your daily reading momentum going.'
+            )
+            read_action_label = "Log +Pages"
+            read_intent = "focus_book"
+            read_target_id: int | None = int(lead_book["id"])
+        else:
+            read_desc = "Steady reading blocks roll up across your Weekly, Monthly, and Yearly reading graphs."
+            read_action_label = "Open Bookshelf"
+            read_intent = "navigate"
+            read_target_id = None
+        items.append(
+            _item(
+                "progress-reading-pace",
+                "progress",
+                read_title,
+                read_desc,
+                "Reading Pace",
+                "low" if reading_streak >= 2 else "medium",
+                read_action_label,
+                "bookshelf",
+                action_intent=read_intent,
+                action_target_id=read_target_id,
+            )
+        )
+
+    # Clean empty-DB fallback ensuring >= 2 items always hold
+    if len(items) < 2:
+        existing_ids = {item["id"] for item in items}
+        if "progress-four-horizons" not in existing_ids:
+            items.append(
+                _item(
+                    "progress-four-horizons",
+                    "progress",
+                    f"Today ({target_date}): {ctx['focus_minutes_today']}m focus · {ctx['open_tasks']} open task(s)",
+                    f"{ctx['active_habits']} active routine(s) and {ctx['open_tasks']} open task(s) feed your Daily, Weekly, Monthly & Yearly rollups.",
+                    "4 Horizons",
+                    "high",
+                    "Open Today Cockpit",
+                    "today",
+                    action_intent="navigate",
+                )
+            )
+    if len(items) < 2:
+        existing_ids = {item["id"] for item in items}
+        if "progress-start-cadence" not in existing_ids:
+            items.append(
+                _item(
+                    "progress-start-cadence",
+                    "progress",
+                    "Build daily streaks to populate Weekly & Yearly graphs",
+                    "Complete tasks, morning/evening routines, focus sessions, and reading logs to unlock all 4 analytics horizons.",
+                    "Getting Started",
+                    "medium",
+                    "Check Habits",
+                    "habits",
+                    action_intent="navigate",
+                )
+            )
+
+    return items
+
+
 def get_suggestions(
     conn: sqlite3.Connection, section: str, target_date: str | None = None
 ) -> list[dict[str, Any]]:
@@ -820,10 +1103,6 @@ def get_suggestions(
     office = ctx["office_summary"]
     active_pillars = ctx["active_pillars"]
     total_pillars = ctx["total_pillars"]
-    open_tasks = ctx["open_tasks"]
-    active_habits = ctx["active_habits"]
-    focus_sessions = ctx["focus_sessions"]
-    focus_minutes_today = ctx["focus_minutes_today"]
 
     target_hours = cfg["office_target_hours"]
     work_mins = cfg["office_work_minutes"]
@@ -845,33 +1124,7 @@ def get_suggestions(
         return _wants_suggestions(ctx)
 
     if section == "progress":
-        checkin_status = (
-            f"Mood {ctx['today_checkin']['mood_score']}/5 · Energy {ctx['today_checkin']['energy_score']}/5"
-            if ctx["today_checkin"] is not None
-            else "No check-in logged yet"
-        )
-        return [
-            _item(
-                "progress-four-horizons",
-                "progress",
-                f"Today ({resolved_date}): {focus_minutes_today}m focus · {checkin_status}",
-                f"{active_habits} active routine(s) and {open_tasks} open task(s) feed your Daily, Weekly, Monthly & Yearly rollups.",
-                "4 Horizons",
-                "high",
-                "Open Today Cockpit",
-                "today",
-            ),
-            _item(
-                "progress-office-cadence",
-                "progress",
-                f"{office['completed_cycles']}/{office['target_cycles']} Office cycles today ({focus_sessions} total logged)",
-                f"Consistent {work_mins}/{break_mins} Office cycles toward your {target_hours}h daily target accumulate cleanly in SQLite.",
-                "Local SQLite",
-                "medium",
-                "Check Habits",
-                "habits",
-            ),
-        ]
+        return _progress_suggestions(conn, ctx)
 
     # section == "settings"
     notif_state = (
