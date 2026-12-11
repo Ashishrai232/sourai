@@ -76,7 +76,12 @@ export type SuggestionActionIntent =
   | "start_goal_sprint"
   | "focus_checkin"
   | "focus_book"
-  | "focus_want";
+  | "focus_want"
+  | "focus_goal"
+  | "open_progress_daily"
+  | "open_progress_weekly"
+  | "open_progress_monthly"
+  | "open_progress_yearly";
 
 export interface SuggestionItem {
   id: string;
@@ -683,4 +688,380 @@ export interface CockpitData {
   office_summary: OfficeSummary;
   recent_sessions: FocusSession[];
   score: CockpitScore;
+}
+
+export type AnalyticsRange = "daily" | "weekly" | "monthly" | "yearly";
+
+export interface AnalyticsPeriod {
+  start_date: string;
+  end_date: string;
+  label: string;
+}
+
+export interface MonthlyAnalyticsPeriod extends AnalyticsPeriod {
+  year: number;
+  month: number;
+}
+
+export interface YearlyAnalyticsPeriod extends AnalyticsPeriod {
+  year: number;
+}
+
+export interface DailyAnalyticsScore {
+  score_pct: number;
+  completed_items: number;
+  total_items: number;
+  tasks_completed: number;
+  tasks_open: number;
+  habits_done: number;
+  habits_completed: number;
+  habits_frozen: number;
+  habits_total: number;
+  sprints_beaten: number;
+  sprints_total: number;
+  focus_minutes: number;
+  pages_read: number;
+}
+
+export interface DailyFocusModeSummary {
+  mode: FocusSessionMode;
+  label: string;
+  sessions: number;
+  minutes: number;
+}
+
+export interface DailyFocusSession {
+  id: number;
+  mode: FocusSessionMode;
+  mode_label: string;
+  label: string;
+  task_id: number | null;
+  task_title: string | null;
+  goal_id: number | null;
+  goal_title: string | null;
+  planned_minutes: number;
+  actual_minutes: number;
+  actual_seconds: number;
+  is_office_cycle: boolean;
+  office_cycle_number: number | null;
+  beat_timebox: boolean;
+  status: FocusSessionStatus;
+  session_date: string;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface DailyFocusBlocks {
+  total_minutes: number;
+  total_sessions: number;
+  sprints_total: number;
+  sprints_beaten: number;
+  by_mode: DailyFocusModeSummary[];
+  sessions: DailyFocusSession[];
+}
+
+export interface DailyHabitsTimeOfDaySummary extends HabitsTimeOfDaySummary {
+  done: number;
+  completion_pct: number;
+}
+
+export interface DailyHabitBreakdownItem {
+  id: number;
+  title: string;
+  time_of_day: HabitTimeOfDay;
+  is_grooming: boolean;
+  pillar_name: string | null;
+  pillar_color: string | null;
+  status: HabitLogStatus | null;
+}
+
+export interface DailyHabitsBreakdown {
+  total: number;
+  completed: number;
+  frozen: number;
+  done: number;
+  completion_pct: number;
+  grooming_total: number;
+  grooming_done: number;
+  other_total: number;
+  other_done: number;
+  by_time_of_day: Record<HabitTimeOfDay, DailyHabitsTimeOfDaySummary>;
+  items: DailyHabitBreakdownItem[];
+}
+
+export interface DailyReadingEntry {
+  id: number;
+  book_id: number;
+  book_title: string;
+  author: string;
+  cover_color: string;
+  pages_read: number;
+  page_after: number;
+  note: string;
+}
+
+export interface DailyReadingSummary {
+  pages_read: number;
+  books_touched: number;
+  books_completed: number;
+  entries: DailyReadingEntry[];
+}
+
+export interface DailyCompletedTaskItem {
+  id: number;
+  title: string;
+  priority: TaskPriority;
+  pillar_id: number | null;
+  pillar_name: string | null;
+  pillar_color: string | null;
+  goal_id: number | null;
+  goal_title: string | null;
+  estimated_minutes: number | null;
+  timebox_minutes: number | null;
+  is_sprint_50: boolean;
+  beat_timebox: boolean;
+  completed_date: string | null;
+  completed_at: string | null;
+}
+
+export interface DailyAnalyticsCheckin {
+  checkin_date: string;
+  mood_score: number;
+  energy_score: number;
+  reflection: string;
+  updated_at: string;
+}
+
+export interface DailyAnalyticsResponse {
+  range: "daily";
+  date: string;
+  period: AnalyticsPeriod;
+  query_ms?: number;
+  score: DailyAnalyticsScore;
+  office_summary: OfficeSummary;
+  focus_blocks: DailyFocusBlocks;
+  habits_breakdown: DailyHabitsBreakdown;
+  reading: DailyReadingSummary;
+  tasks_completed_list: DailyCompletedTaskItem[];
+  checkin: DailyAnalyticsCheckin | null;
+}
+
+export interface WeeklyAnalyticsDay {
+  date: string;
+  day_label: string;
+  tasks_completed: number;
+  habits_completed: number;
+  habits_frozen: number;
+  habits_done: number;
+  grooming_completed: number;
+  focus_minutes: number;
+  office_cycles: number;
+  pages_read: number;
+  sprints_beaten: number;
+  score_pct: number;
+  mood_score: number | null;
+  energy_score: number | null;
+}
+
+export interface WeeklyAnalyticsSummary {
+  tasks_completed: number;
+  habits_completed: number;
+  habits_frozen: number;
+  habits_done: number;
+  grooming_completed: number;
+  habits_total: number;
+  habit_consistency_pct: number;
+  focus_minutes: number;
+  focus_hours: number;
+  office_cycles: number;
+  office_days_target_met: number;
+  sprints_beaten: number;
+  pages_read: number;
+  avg_score_pct: number;
+  avg_mood: number | null;
+  avg_energy: number | null;
+  active_days: number;
+  weekly_targets_met: number;
+}
+
+export interface WeeklyAnalyticsDelta {
+  tasks_completed: number;
+  habits_done: number;
+  focus_minutes: number;
+  office_cycles: number;
+  pages_read: number;
+  sprints_beaten: number;
+  avg_score_pct: number;
+  active_days: number;
+}
+
+export interface WeeklyAnalyticsResponse {
+  range: "weekly";
+  date: string;
+  period: AnalyticsPeriod;
+  prev_period: {
+    start_date: string;
+    end_date: string;
+  };
+  query_ms?: number;
+  days: WeeklyAnalyticsDay[];
+  summary: WeeklyAnalyticsSummary;
+  delta_vs_prev_week: WeeklyAnalyticsDelta;
+}
+
+export interface PillarBalanceItem {
+  pillar_id: number;
+  pillar_name: string;
+  slug: string;
+  color: string;
+  icon: string;
+  tasks_completed: number;
+  habits_done: number;
+  focus_minutes: number;
+  pages_read: number;
+  goals_active: number;
+  goals_completed: number;
+  activity_points: number;
+  share_pct: number;
+}
+
+export interface MoodFocusCorrelation {
+  logged_days: number;
+  avg_mood: number | null;
+  avg_energy: number | null;
+  avg_focus_high_mood: number | null;
+  avg_focus_low_mood: number | null;
+  avg_focus_high_energy: number | null;
+  avg_focus_low_energy: number | null;
+  pearson_mood_focus: number | null;
+  pearson_energy_focus: number | null;
+  insight: string;
+}
+
+export interface MonthlyAnalyticsDay {
+  date: string;
+  day: number;
+  label: string;
+  score_pct: number;
+  focus_minutes: number;
+  tasks_completed: number;
+  habits_done: number;
+  office_cycles: number;
+  pages_read: number;
+  sprints_beaten: number;
+  mood_score: number | null;
+  energy_score: number | null;
+}
+
+export interface MonthlyBestDay {
+  date: string;
+  score_pct: number;
+  focus_minutes: number;
+  tasks_completed: number;
+  habits_done: number;
+}
+
+export interface MonthlyAnalyticsSummary {
+  days_in_month: number;
+  active_days: number;
+  avg_score_pct: number;
+  total_tasks_completed: number;
+  total_habits_done: number;
+  total_focus_minutes: number;
+  total_focus_hours: number;
+  total_office_cycles: number;
+  total_sprints_beaten: number;
+  total_pages_read: number;
+  books_completed: number;
+  goals_completed: number;
+  best_day: MonthlyBestDay | null;
+}
+
+export interface MonthlyAnalyticsResponse {
+  range: "monthly";
+  date: string;
+  period: MonthlyAnalyticsPeriod;
+  query_ms?: number;
+  daily_trend: MonthlyAnalyticsDay[];
+  pillar_balance: PillarBalanceItem[];
+  mood_focus_correlation: MoodFocusCorrelation;
+  summary: MonthlyAnalyticsSummary;
+}
+
+export type HeatmapLevel = 0 | 1 | 2 | 3 | 4;
+
+export interface HeatmapDay {
+  date: string;
+  month: number;
+  weekday: number;
+  week_index: number;
+  tasks_completed: number;
+  habits_done: number;
+  focus_minutes: number;
+  office_cycles: number;
+  pages_read: number;
+  score_pct: number;
+  mood_score: number | null;
+  activity_score: number;
+  level: HeatmapLevel;
+}
+
+export interface YearlyMonthRollup {
+  month: number;
+  month_key: string;
+  month_label: string;
+  tasks_completed: number;
+  habits_done: number;
+  focus_minutes: number;
+  focus_hours: number;
+  office_cycles: number;
+  office_hours: number;
+  sprints_beaten: number;
+  pages_read: number;
+  books_finished: number;
+  goals_completed: number;
+  active_days: number;
+}
+
+export interface YearlyAnalyticsSummary {
+  year: number;
+  total_days: number;
+  active_days: number;
+  longest_active_streak_days: number;
+  total_focus_minutes: number;
+  total_focus_hours: number;
+  office_cycles: number;
+  office_work_minutes: number;
+  office_hours: number;
+  tasks_completed: number;
+  habits_done: number;
+  sprints_beaten: number;
+  books_finished: number;
+  pages_read: number;
+  goals_completed: number;
+  avg_mood: number | null;
+  avg_energy: number | null;
+}
+
+export interface YearlyAnalyticsResponse {
+  range: "yearly";
+  date: string;
+  period: YearlyAnalyticsPeriod;
+  query_ms?: number;
+  heatmap: HeatmapDay[];
+  months: YearlyMonthRollup[];
+  summary: YearlyAnalyticsSummary;
+}
+
+export type AnalyticsResponse =
+  | DailyAnalyticsResponse
+  | WeeklyAnalyticsResponse
+  | MonthlyAnalyticsResponse
+  | YearlyAnalyticsResponse;
+
+export interface AnalyticsResponseByRange {
+  daily: DailyAnalyticsResponse;
+  weekly: WeeklyAnalyticsResponse;
+  monthly: MonthlyAnalyticsResponse;
+  yearly: YearlyAnalyticsResponse;
 }
