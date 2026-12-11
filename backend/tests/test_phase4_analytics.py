@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -854,6 +854,502 @@ class TestPhase4AnalyticsAPI(Phase4AnalyticsTestBase):
         self.assertIn(hm24["2024-02-29"]["level"], (1, 2, 3, 4))
         self.assertEqual(y24["months"][1]["tasks_completed"], 1)
         self.assertEqual(y24["summary"]["tasks_completed"], 1)
+
+    def test_progress_suggestions_live_analytics_insights(self) -> None:
+        valid_sections = {
+            "today",
+            "habits",
+            "goals",
+            "bookshelf",
+            "wants",
+            "progress",
+            "settings",
+        }
+        # 1. Empty DB check: >= 2 valid suggestions with section == "progress"
+        c_empty, empty_body = self.client.request(
+            "GET", f"/api/suggestions?section=progress&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_empty, 200)
+        empty_items = empty_body["suggestions"]
+        self.assertGreaterEqual(len(empty_items), 2)
+        for item in empty_items:
+            self.assertEqual(item["section"], "progress")
+            self.assertIn(item["action_section"], valid_sections)
+            self.assertTrue(item["title"])
+            self.assertTrue(item["description"])
+
+        pillars = self._get_pillars()
+        mind_id = pillars[2]["id"]
+        work_id = pillars[3]["id"]
+        quiet_id = pillars[4]["id"]
+
+        # 2. Seed pillar imbalance (Work & Focus heavy vs Mind light & quiet_id zero),
+        # habits near/meeting target, incomplete Office 50-10, missing check-in, and 3-day reading streak
+        c_wg, r_wg = self.client.request(
+            "POST",
+            "/api/goals",
+            body={"title": "Q4 Delivery Engine", "pillar_id": work_id, "status": "active"},
+        )
+        self.assertEqual(c_wg, 201)
+        work_goal_id = r_wg["goal"]["id"]
+
+        for idx, day in enumerate(("2026-12-07", "2026-12-08", self.TEST_DATE), start=1):
+            task = self._create_task(title=f"Work Deliverable {idx}", pillar_id=work_id)
+            self._complete_task(task["id"], day)
+
+        # 2 of 5 Office cycles completed on TEST_DATE
+        for idx in range(2):
+            self._log_focus(
+                mode="office_50_10",
+                label=f"Work Office {idx + 1}",
+                goal_id=work_goal_id,
+                planned_minutes=50,
+                actual_seconds=3000,
+                is_office_cycle=True,
+                session_date=self.TEST_DATE,
+            )
+
+        # Habits: h1 meets 3/3 weekly target, h2 is at 2/5 -> 5/(2*7) = 36% consistency
+        h1 = self._create_habit(
+            title="Morning Planning",
+            pillar_id=work_id,
+            time_of_day="morning",
+            weekly_target=3,
+            is_grooming=False,
+        )
+        h2 = self._create_habit(
+            title="Evening Grooming",
+            pillar_id=mind_id,
+            time_of_day="evening",
+            weekly_target=5,
+            is_grooming=True,
+        )
+        for day in ("2026-12-07", "2026-12-08", self.TEST_DATE):
+            self._log_habit(h1["id"], day, "completed")
+        for day in ("2026-12-07", "2026-12-08"):
+            self._log_habit(h2["id"], day, "completed")
+
+        # 3-day reading streak on Mind & Reading
+        book = self._create_book(
+            title="Designing Data-Intensive Apps",
+            author="Martin Kleppmann",
+            status="reading",
+            total_pages=400,
+            current_page=40,
+            started_date="2026-12-06",
+            pillar_id=mind_id,
+        )
+        for day in ("2026-12-07", "2026-12-08", self.TEST_DATE):
+            self._log_reading(book["id"], 20, day, note="Daily chapter")
+
+        c_seeded, seeded_body = self.client.request(
+            "GET", f"/api/suggestions?section=progress&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_seeded, 200)
+        sug_map = {s["id"]: s for s in seeded_body["suggestions"]}
+
+        self.assertIn("progress-weekly-consistency", sug_map)
+        self.assertIn("1/2 targets met", sug_map["progress-weekly-consistency"]["title"])
+        self.assertEqual(
+            sug_map["progress-weekly-consistency"]["action_section"], "habits"
+        )
+
+        self.assertIn("progress-pillar-balance", sug_map)
+        self.assertIn("Work & Focus leads", sug_map["progress-pillar-balance"]["title"])
+        self.assertIn(
+            pillars[4]["name"], sug_map["progress-pillar-balance"]["title"]
+        )
+        self.assertEqual(sug_map["progress-pillar-balance"]["action_section"], "goals")
+        self.assertNotEqual(quiet_id, work_id)
+
+        self.assertIn("progress-office-pace", sug_map)
+        self.assertIn("2/5 cycles today", sug_map["progress-office-pace"]["title"])
+        self.assertEqual(
+            sug_map["progress-office-pace"]["action_intent"], "start_office"
+        )
+        self.assertEqual(sug_map["progress-office-pace"]["action_section"], "today")
+
+        self.assertIn("progress-mood-checkin-prompt", sug_map)
+        self.assertEqual(
+            sug_map["progress-mood-checkin-prompt"]["action_intent"], "focus_checkin"
+        )
+        self.assertEqual(
+            sug_map["progress-mood-checkin-prompt"]["action_section"], "today"
+        )
+
+        self.assertIn("progress-reading-pace", sug_map)
+        self.assertIn(
+            "3-day reading streak", sug_map["progress-reading-pace"]["title"]
+        )
+        self.assertEqual(
+            sug_map["progress-reading-pace"]["action_intent"], "focus_book"
+        )
+        self.assertEqual(
+            sug_map["progress-reading-pace"]["action_target_id"], book["id"]
+        )
+
+        # 3. Dynamically complete Office target, multi-day mood/focus check-ins, and remaining habit logs
+        for idx in range(3, 6):
+            self._log_focus(
+                mode="office_50_10",
+                label=f"Work Office {idx}",
+                goal_id=work_goal_id,
+                planned_minutes=50,
+                actual_seconds=3000,
+                is_office_cycle=True,
+                session_date=self.TEST_DATE,
+            )
+
+        # Pair low mood/energy on Dec 6-7 with 0-20m focus vs high mood/energy on Dec 8-9 with high focus
+        self._log_focus(
+            mode="pomodoro",
+            label="Dec7 Short Focus",
+            planned_minutes=20,
+            actual_seconds=1200,
+            session_date="2026-12-07",
+        )
+        self._log_focus(
+            mode="office_50_10",
+            label="Dec8 Deep Focus",
+            goal_id=work_goal_id,
+            planned_minutes=50,
+            actual_seconds=3000,
+            is_office_cycle=True,
+            session_date="2026-12-08",
+        )
+        self._upsert_checkin("2026-12-06", mood_score=2, energy_score=2)
+        self._upsert_checkin("2026-12-07", mood_score=2, energy_score=2)
+        self._upsert_checkin("2026-12-08", mood_score=5, energy_score=5)
+        self._upsert_checkin(self.TEST_DATE, mood_score=5, energy_score=5)
+
+        for day in (self.TEST_DATE, "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"):
+            self._log_habit(h2["id"], day, "completed")
+
+        c_updated, updated_body = self.client.request(
+            "GET", f"/api/suggestions?section=progress&date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_updated, 200)
+        up_map = {s["id"]: s for s in updated_body["suggestions"]}
+
+        self.assertIn("progress-office-pace", up_map)
+        self.assertIn("target hit today", up_map["progress-office-pace"]["title"])
+        self.assertEqual(
+            up_map["progress-office-pace"]["action_intent"], "open_progress_daily"
+        )
+
+        self.assertNotIn("progress-mood-checkin-prompt", up_map)
+        self.assertIn("progress-mood-focus-correlation", up_map)
+        self.assertEqual(
+            up_map["progress-mood-focus-correlation"]["action_intent"],
+            "open_progress_monthly",
+        )
+
+        self.assertIn("progress-weekly-consistency", up_map)
+        self.assertIn("2/2 targets met", up_map["progress-weekly-consistency"]["title"])
+        self.assertEqual(
+            up_map["progress-weekly-consistency"]["action_intent"],
+            "open_progress_weekly",
+        )
+
+    def test_multi_year_analytics_performance_under_150ms(self) -> None:
+        pillars = self._get_pillars()
+        pillar_ids = [int(p["id"]) for p in pillars]
+        now_ts = "2026-12-31T12:00:00Z"
+
+        # Seed a realistic 3-year SQLite dataset (2024-01-01 .. 2026-12-31, 1,096 days, >13,000 rows)
+        conn = get_connection(self.db_path)
+        try:
+            with conn:
+                # 10 goals across pillars
+                goals_rows = [
+                    (
+                        f"Multi-Year Goal {idx}",
+                        "Benchmark goal",
+                        pillar_ids[idx % len(pillar_ids)],
+                        "completed" if idx % 3 == 0 else "active",
+                        "2026-12-31",
+                        60 if idx % 2 == 0 else None,
+                        50 if idx % 2 == 0 else None,
+                        1 if idx % 2 == 0 else 0,
+                        f"202{(4 + (idx % 3))}-0{(1 + (idx % 9))}-15T10:00:00Z"
+                        if idx % 3 == 0
+                        else None,
+                        now_ts,
+                        now_ts,
+                    )
+                    for idx in range(1, 11)
+                ]
+                conn.executemany(
+                    """
+                    INSERT INTO goals (
+                        title, description, pillar_id, status, target_date,
+                        estimated_minutes, timebox_minutes, beat_timebox,
+                        completed_at, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    goals_rows,
+                )
+                goal_ids = [
+                    int(r[0]) for r in conn.execute("SELECT id FROM goals ORDER BY id").fetchall()
+                ]
+
+                # 6 active habits
+                tod_cycle = ("morning", "morning", "afternoon", "afternoon", "evening", "anytime")
+                habits_rows = [
+                    (
+                        f"Habit {idx + 1}",
+                        "Benchmark habit",
+                        pillar_ids[idx % len(pillar_ids)],
+                        tod_cycle[idx],
+                        5,
+                        2,
+                        1 if idx < 3 else 0,
+                        1,
+                        idx,
+                        now_ts,
+                        now_ts,
+                    )
+                    for idx in range(6)
+                ]
+                conn.executemany(
+                    """
+                    INSERT INTO habits (
+                        title, description, pillar_id, time_of_day, weekly_target,
+                        streak_freezes, is_grooming, is_active, sort_order,
+                        created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    habits_rows,
+                )
+                habit_ids = [
+                    int(r[0]) for r in conn.execute("SELECT id FROM habits ORDER BY id").fetchall()
+                ]
+
+                # 12 books across 3 years
+                books_rows = [
+                    (
+                        f"Book {idx + 1}",
+                        f"Author {idx + 1}",
+                        "completed" if idx < 9 else "reading",
+                        300,
+                        300 if idx < 9 else 150,
+                        pillar_ids[2 % len(pillar_ids)],
+                        5 if idx < 9 else None,
+                        "Key benchmark takeaways",
+                        "2024-01-01",
+                        f"202{4 + (idx % 3)}-{(idx % 12) + 1:02d}-20" if idx < 9 else None,
+                        now_ts,
+                        now_ts,
+                    )
+                    for idx in range(12)
+                ]
+                conn.executemany(
+                    """
+                    INSERT INTO books (
+                        title, author, status, total_pages, current_page, pillar_id,
+                        rating, takeaways, started_date, completed_date, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    books_rows,
+                )
+                book_ids = [
+                    int(r[0]) for r in conn.execute("SELECT id FROM books ORDER BY id").fetchall()
+                ]
+
+                start_dt = date(2024, 1, 1)
+                end_dt = date(2026, 12, 31)
+                total_days = (end_dt - start_dt).days + 1  # 1,096 days (2024 is leap year)
+
+                tasks_rows: list[tuple[Any, ...]] = []
+                habit_logs_rows: list[tuple[Any, ...]] = []
+                focus_rows: list[tuple[Any, ...]] = []
+                book_logs_rows: list[tuple[Any, ...]] = []
+                checkin_rows: list[tuple[Any, ...]] = []
+
+                modes = ("office_50_10", "sprint_50", "pomodoro")
+                for offset in range(total_days):
+                    day_iso = (start_dt + timedelta(days=offset)).isoformat()
+                    day_ts = f"{day_iso}T12:00:00Z"
+
+                    # 2 tasks per day (~2,192 tasks)
+                    for t_idx in range(2):
+                        is_open = offset >= total_days - 20 and t_idx == 1
+                        is_sprint = (offset + t_idx) % 4 == 0
+                        tasks_rows.append(
+                            (
+                                f"Task {offset}-{t_idx}",
+                                "",
+                                pillar_ids[(offset + t_idx) % len(pillar_ids)],
+                                goal_ids[(offset + t_idx) % len(goal_ids)],
+                                "high" if t_idx == 0 else "medium",
+                                day_iso,
+                                day_iso,
+                                60 if is_sprint else None,
+                                50 if is_sprint else None,
+                                1 if (is_sprint and not is_open) else 0,
+                                0 if is_open else 1,
+                                None if is_open else day_iso,
+                                None if is_open else day_ts,
+                                day_ts,
+                                day_ts,
+                            )
+                        )
+
+                    # 6 habit logs per day (~6,576 rows)
+                    for h_idx, hid in enumerate(habit_ids):
+                        log_status = "freeze" if (offset + h_idx) % 19 == 0 else "completed"
+                        habit_logs_rows.append(
+                            (hid, day_iso, log_status, "", day_ts)
+                        )
+
+                    # 3 focus sessions per day (~3,288 rows)
+                    for f_idx in range(3):
+                        mode = modes[(offset + f_idx) % len(modes)]
+                        is_office = 1 if mode == "office_50_10" else 0
+                        planned_min = 50 if mode in ("office_50_10", "sprint_50") else 25
+                        actual_sec = 2700 if mode == "sprint_50" else planned_min * 60
+                        focus_rows.append(
+                            (
+                                mode,
+                                f"Focus {offset}-{f_idx}",
+                                None,
+                                goal_ids[(offset + f_idx) % len(goal_ids)],
+                                planned_min,
+                                round(actual_sec / 60),
+                                actual_sec,
+                                is_office,
+                                (f_idx + 1) if is_office else None,
+                                1 if mode == "sprint_50" else 0,
+                                "completed",
+                                day_iso,
+                                day_ts,
+                                day_ts,
+                                "",
+                                10 if is_office else 0,
+                            )
+                        )
+
+                    # 1 book log per day (~1,096 rows)
+                    book_logs_rows.append(
+                        (
+                            book_ids[offset % len(book_ids)],
+                            day_iso,
+                            15 + (offset % 15),
+                            min(300, 15 + ((offset % 15) * 15)),
+                            "",
+                            day_ts,
+                        )
+                    )
+
+                    # ~900+ daily check-ins (skip every 7th day for ~939 rows)
+                    if offset % 7 != 6:
+                        mood = (offset % 5) + 1
+                        energy = ((offset + 2) % 5) + 1
+                        checkin_rows.append(
+                            (day_iso, mood, energy, "Consistent progress", day_ts, day_ts)
+                        )
+
+                conn.executemany(
+                    """
+                    INSERT INTO tasks (
+                        title, notes, pillar_id, goal_id, priority, due_date, scheduled_date,
+                        estimated_minutes, timebox_minutes, beat_timebox, is_completed,
+                        completed_date, completed_at, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    tasks_rows,
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO habit_logs (habit_id, log_date, status, note, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    habit_logs_rows,
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO focus_sessions (
+                        mode, label, task_id, goal_id, planned_minutes,
+                        actual_minutes, actual_seconds, is_office_cycle,
+                        office_cycle_number, beat_timebox, status, session_date,
+                        started_at, ended_at, notes, break_minutes
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    focus_rows,
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO book_logs (
+                        book_id, log_date, pages_read, page_after, note, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    book_logs_rows,
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO daily_checkins (
+                        checkin_date, mood_score, energy_score, reflection, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    checkin_rows,
+                )
+
+            total_seeded_rows = (
+                len(tasks_rows)
+                + len(habit_logs_rows)
+                + len(focus_rows)
+                + len(book_logs_rows)
+                + len(checkin_rows)
+            )
+            self.assertGreater(total_seeded_rows, 5000)
+        finally:
+            conn.close()
+
+        # Warm up server/SQLite page cache once before measuring live HTTP latency
+        warm_status, _ = self.client.request("GET", "/api/health")
+        self.assertEqual(warm_status, 200)
+
+        measured_ms: dict[str, float] = {}
+        for range_name in ("daily", "weekly", "monthly", "yearly"):
+            t0 = time.perf_counter()
+            status, body = self.client.request(
+                "GET", f"/api/analytics?range={range_name}&date=2026-12-15"
+            )
+            elapsed = time.perf_counter() - t0
+            elapsed_ms = elapsed * 1000.0
+            measured_ms[range_name] = elapsed_ms
+
+            self.assertEqual(status, 200)
+            self.assertEqual(body["range"], range_name)
+            print(
+                f"\n[NFR-01] 3-year DB ({total_seeded_rows} rows) "
+                f"HTTP GET /api/analytics?range={range_name}: "
+                f"{elapsed_ms:.2f}ms (server query_ms={body.get('query_ms')}ms)",
+                flush=True,
+            )
+            self.assertLess(
+                elapsed,
+                0.15,
+                f"NFR-01 exceeded 150ms for range={range_name}: {elapsed_ms:.2f}ms",
+            )
+
+        # Sanity check that multi-year yearly payload returned populated 2026 data
+        c_yr, yr_body = self.client.request(
+            "GET", "/api/analytics?range=yearly&date=2026-12-15"
+        )
+        self.assertEqual(c_yr, 200)
+        self.assertEqual(len(yr_body["heatmap"]), 365)
+        self.assertEqual(yr_body["summary"]["active_days"], 365)
+        self.assertGreater(yr_body["summary"]["tasks_completed"], 700)
+        self.assertGreater(yr_body["summary"]["habits_done"], 2000)
+        self.assertGreater(yr_body["summary"]["total_focus_hours"], 400)
 
 
 if __name__ == "__main__":
