@@ -80,6 +80,100 @@ const POMODORO_BREAK_SECONDS = 5 * 60;
 const SPRINT_50_SECONDS = 50 * 60;
 const OFFICE_REMINDER_COOLDOWN_MS = 60 * 60 * 1000;
 const OFFICE_REMINDER_STORAGE_KEY = "sourai_office_reminder_ts";
+const TIMER_SNAPSHOT_STORAGE_KEY = "sourai_timer_snapshot_v1";
+const DB_SYNC_INTERVAL_SECONDS = 15;
+
+interface PersistedTimerState {
+  snapshot: TimerSnapshot;
+  activeSessionId: number | null;
+  startedAtIso: string | null;
+  savedAtMs: number;
+}
+
+const VALID_MODES: FocusSessionMode[] = [
+  "pomodoro",
+  "office_50_10",
+  "sprint_50",
+  "custom",
+  "stopwatch",
+];
+
+function readPersistedTimerState(): PersistedTimerState | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(TIMER_SNAPSHOT_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
+    const snap = parsed?.snapshot;
+    if (!snap || typeof snap !== "object") {
+      return null;
+    }
+    if (!VALID_MODES.includes(snap.mode)) {
+      return null;
+    }
+    const phase: TimerPhase = snap.phase === "break" ? "break" : "work";
+    const rawStatus = snap.status;
+    const restoredStatus: TimerStatus =
+      rawStatus === "running" || rawStatus === "overtime" || rawStatus === "paused"
+        ? "paused"
+        : "idle";
+    const plannedSeconds = Math.max(0, Math.round(Number(snap.plannedSeconds) || 0));
+    const elapsedSeconds = Math.max(0, Math.round(Number(snap.elapsedSeconds) || 0));
+    const remainingSeconds =
+      snap.mode === "stopwatch"
+        ? 0
+        : restoredStatus === "idle"
+          ? plannedSeconds
+          : Math.max(0, plannedSeconds - elapsedSeconds);
+    const overtimeSeconds =
+      snap.mode === "sprint_50" && phase === "work" && elapsedSeconds > plannedSeconds
+        ? elapsedSeconds - plannedSeconds
+        : 0;
+    return {
+      snapshot: {
+        mode: snap.mode,
+        phase,
+        status: restoredStatus,
+        plannedSeconds,
+        elapsedSeconds: restoredStatus === "idle" ? 0 : elapsedSeconds,
+        remainingSeconds,
+        overtimeSeconds,
+        label: typeof snap.label === "string" ? snap.label : "",
+        linkedTaskId: typeof snap.linkedTaskId === "number" ? snap.linkedTaskId : null,
+        linkedGoalId: typeof snap.linkedGoalId === "number" ? snap.linkedGoalId : null,
+        customMinutes: clampCustomMinutes(Number(snap.customMinutes) || DEFAULT_CUSTOM_MINUTES),
+        lastCompletionBanner:
+          restoredStatus === "paused" && (rawStatus === "running" || rawStatus === "overtime")
+            ? "Timer paused across reload. Resume whenever you are ready."
+            : typeof snap.lastCompletionBanner === "string"
+              ? snap.lastCompletionBanner
+              : null,
+      },
+      activeSessionId:
+        typeof parsed.activeSessionId === "number" ? parsed.activeSessionId : null,
+      startedAtIso:
+        typeof parsed.startedAtIso === "string" ? parsed.startedAtIso : null,
+      savedAtMs: typeof parsed.savedAtMs === "number" ? parsed.savedAtMs : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedTimerState(state: PersistedTimerState): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(TIMER_SNAPSHOT_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage unavailability.
+  }
+}
 
 function clampCustomMinutes(mins: number): number {
   if (!Number.isFinite(mins)) {
@@ -183,6 +277,14 @@ export function useFocusTimer({
   onSessionLogged,
   onError,
 }: UseFocusTimerOptions): FocusTimerController {
+  const initialPersistedRef = useRef<PersistedTimerState | null | undefined>(
+    undefined
+  );
+  if (initialPersistedRef.current === undefined) {
+    initialPersistedRef.current = readPersistedTimerState();
+  }
+  const restored = initialPersistedRef.current;
+
   const initialPlanned = getPlannedSecondsFor(
     "office_50_10",
     "work",
@@ -190,20 +292,23 @@ export function useFocusTimer({
     settings
   );
 
-  const [snapshot, setSnapshot] = useState<TimerSnapshot>({
-    mode: "office_50_10",
-    phase: "work",
-    status: "idle",
-    plannedSeconds: initialPlanned,
-    elapsedSeconds: 0,
-    remainingSeconds: initialPlanned,
-    overtimeSeconds: 0,
-    label: "",
-    linkedTaskId: null,
-    linkedGoalId: null,
-    customMinutes: DEFAULT_CUSTOM_MINUTES,
-    lastCompletionBanner: null,
-  });
+  const [snapshot, setSnapshot] = useState<TimerSnapshot>(
+    () =>
+      restored?.snapshot ?? {
+        mode: "office_50_10",
+        phase: "work",
+        status: "idle",
+        plannedSeconds: initialPlanned,
+        elapsedSeconds: 0,
+        remainingSeconds: initialPlanned,
+        overtimeSeconds: 0,
+        label: "",
+        linkedTaskId: null,
+        linkedGoalId: null,
+        customMinutes: DEFAULT_CUSTOM_MINUTES,
+        lastCompletionBanner: null,
+      }
+  );
   const [saving, setSaving] = useState<boolean>(false);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionState>(() => readNotificationPermission());
@@ -213,8 +318,27 @@ export function useFocusTimer({
   const onSessionLoggedRef = useRef(onSessionLogged);
   const onErrorRef = useRef(onError);
   const segmentStartMsRef = useRef<number | null>(null);
-  const accumulatedMsRef = useRef<number>(0);
-  const startedAtIsoRef = useRef<string | null>(null);
+  const accumulatedMsRef = useRef<number>(
+    restored && restored.snapshot.status === "paused"
+      ? restored.snapshot.elapsedSeconds * 1000
+      : 0
+  );
+  const startedAtIsoRef = useRef<string | null>(
+    restored && restored.snapshot.status === "paused"
+      ? restored.startedAtIso
+      : null
+  );
+  const activeSessionIdRef = useRef<number | null>(
+    restored && restored.snapshot.status === "paused"
+      ? restored.activeSessionId
+      : null
+  );
+  const pendingCreateRef = useRef<Promise<number | null> | null>(null);
+  const lastDbSyncedSecondRef = useRef<number>(
+    restored && restored.snapshot.status === "paused"
+      ? restored.snapshot.elapsedSeconds
+      : 0
+  );
   const completingRef = useRef<boolean>(false);
   const lastBehindReminderRef = useRef<number>(0);
 
@@ -222,10 +346,23 @@ export function useFocusTimer({
   onSessionLoggedRef.current = onSessionLogged;
   onErrorRef.current = onError;
 
-  const commitSnapshot = useCallback((next: TimerSnapshot) => {
-    snapshotRef.current = next;
-    setSnapshot(next);
+  const saveLocalState = useCallback((next: TimerSnapshot) => {
+    writePersistedTimerState({
+      snapshot: next,
+      activeSessionId: activeSessionIdRef.current,
+      startedAtIso: startedAtIsoRef.current,
+      savedAtMs: Date.now(),
+    });
   }, []);
+
+  const commitSnapshot = useCallback(
+    (next: TimerSnapshot) => {
+      snapshotRef.current = next;
+      setSnapshot(next);
+      saveLocalState(next);
+    },
+    [saveLocalState]
+  );
 
   const getCurrentElapsedSeconds = useCallback((): number => {
     const snap = snapshotRef.current;
@@ -241,11 +378,116 @@ export function useFocusTimer({
     return Math.floor(accumulatedMsRef.current / 1000);
   }, []);
 
+  const discardActiveDbSession = useCallback(async () => {
+    const pending = pendingCreateRef.current;
+    if (pending) {
+      await pending;
+    }
+    const activeId = activeSessionIdRef.current;
+    activeSessionIdRef.current = null;
+    lastDbSyncedSecondRef.current = 0;
+    if (activeId !== null) {
+      try {
+        await api.deleteFocusSession(activeId);
+      } catch {
+        // Ignore cleanup errors if already removed.
+      }
+    }
+  }, []);
+
+  const createActiveDbSession = useCallback(
+    (snap: TimerSnapshot, startedAtIso: string) => {
+      const plannedMins =
+        snap.mode === "stopwatch"
+          ? 0
+          : Math.max(1, Math.round(snap.plannedSeconds / 60));
+      let createPromise: Promise<number | null> | null = null;
+      createPromise = (async (): Promise<number | null> => {
+        try {
+          const res = await api.createFocusSession({
+            mode: snap.mode,
+            label: snap.label,
+            task_id: snap.linkedTaskId,
+            goal_id: snap.linkedGoalId,
+            planned_minutes: plannedMins,
+            actual_minutes: 0,
+            actual_seconds: 0,
+            is_office_cycle: snap.mode === "office_50_10",
+            status: "active",
+            session_date: getLocalDateIso(),
+            started_at: startedAtIso,
+          });
+          activeSessionIdRef.current = res.session.id;
+          lastDbSyncedSecondRef.current = 0;
+          saveLocalState(snapshotRef.current);
+          return res.session.id;
+        } catch {
+          return null;
+        } finally {
+          if (pendingCreateRef.current === createPromise) {
+            pendingCreateRef.current = null;
+          }
+        }
+      })();
+      pendingCreateRef.current = createPromise;
+    },
+    [saveLocalState]
+  );
+
+  const syncActiveDbSeconds = useCallback(async (elapsedSeconds: number) => {
+    const pending = pendingCreateRef.current;
+    if (pending) {
+      await pending;
+    }
+    const activeId = activeSessionIdRef.current;
+    if (activeId === null) {
+      return;
+    }
+    lastDbSyncedSecondRef.current = elapsedSeconds;
+    try {
+      await api.updateFocusSession(activeId, {
+        actual_seconds: Math.max(0, Math.round(elapsedSeconds)),
+      });
+    } catch {
+      // Non-fatal; localStorage keeps exact state and next sync retries.
+    }
+  }, []);
+
   const persistFocusSession = useCallback(
     async (payload: FocusSessionCreate) => {
       setSaving(true);
       try {
-        const result = await api.createFocusSession(payload);
+        const pending = pendingCreateRef.current;
+        if (pending) {
+          await pending;
+        }
+        const activeId = activeSessionIdRef.current;
+        activeSessionIdRef.current = null;
+        lastDbSyncedSecondRef.current = 0;
+
+        let result: FocusSessionMutationResult;
+        if (activeId !== null) {
+          try {
+            result = await api.updateFocusSession(activeId, {
+              label: payload.label,
+              task_id: payload.task_id ?? null,
+              goal_id: payload.goal_id ?? null,
+              planned_minutes: payload.planned_minutes,
+              actual_minutes: payload.actual_minutes,
+              actual_seconds: payload.actual_seconds,
+              beat_timebox: payload.beat_timebox,
+              status: payload.status ?? "completed",
+              ended_at: payload.ended_at ?? new Date().toISOString(),
+              break_minutes: payload.break_minutes,
+              mark_task_completed: payload.mark_task_completed,
+              mark_goal_completed: payload.mark_goal_completed,
+            });
+          } catch {
+            result = await api.createFocusSession(payload);
+          }
+        } else {
+          result = await api.createFocusSession(payload);
+        }
         onSessionLoggedRef.current(result);
       } catch (err) {
         const message =
@@ -265,7 +507,69 @@ export function useFocusTimer({
     segmentStartMsRef.current = null;
     accumulatedMsRef.current = 0;
     startedAtIsoRef.current = null;
+    lastDbSyncedSecondRef.current = 0;
   }, []);
+
+  // On mount, if browser storage had no paused/running timer (e.g. port changed after server restart),
+  // restore the latest active session from SQLite in paused state.
+  useEffect(() => {
+    if (snapshotRef.current.status !== "idle") {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await api.getFocusSessions({ status: "active", limit: 1 });
+        if (cancelled || snapshotRef.current.status !== "idle") {
+          return;
+        }
+        const active = res.sessions[0];
+        if (!active) {
+          return;
+        }
+        const plannedSeconds =
+          active.mode === "stopwatch"
+            ? 0
+            : Math.max(60, (active.planned_minutes || 25) * 60);
+        const elapsedSeconds = Math.max(0, active.actual_seconds || 0);
+        const remainingSeconds =
+          active.mode === "stopwatch"
+            ? 0
+            : Math.max(0, plannedSeconds - elapsedSeconds);
+        const overtimeSeconds =
+          active.mode === "sprint_50" && elapsedSeconds > plannedSeconds
+            ? elapsedSeconds - plannedSeconds
+            : 0;
+
+        accumulatedMsRef.current = elapsedSeconds * 1000;
+        segmentStartMsRef.current = null;
+        startedAtIsoRef.current = active.started_at;
+        activeSessionIdRef.current = active.id;
+        lastDbSyncedSecondRef.current = elapsedSeconds;
+
+        commitSnapshot({
+          ...snapshotRef.current,
+          mode: active.mode,
+          phase: "work",
+          status: "paused",
+          plannedSeconds,
+          elapsedSeconds,
+          remainingSeconds,
+          overtimeSeconds,
+          label: active.label,
+          linkedTaskId: active.task_id,
+          linkedGoalId: active.goal_id,
+          lastCompletionBanner:
+            "Previous focus timer restored in paused state after restart.",
+        });
+      } catch {
+        // Ignore if backend is momentarily unavailable on initial boot.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [commitSnapshot]);
 
   // Sync idle Office 50-10 duration if user edits cadence in Settings.
   useEffect(() => {
@@ -491,6 +795,12 @@ export function useFocusTimer({
           remainingSeconds: 0,
           overtimeSeconds: 0,
         });
+        if (
+          snap.phase === "work" &&
+          elapsed - lastDbSyncedSecondRef.current >= DB_SYNC_INTERVAL_SECONDS
+        ) {
+          void syncActiveDbSeconds(elapsed);
+        }
       }
       return;
     }
@@ -510,6 +820,11 @@ export function useFocusTimer({
             remainingSeconds: 0,
             overtimeSeconds: overtime,
           });
+          if (
+            elapsed - lastDbSyncedSecondRef.current >= DB_SYNC_INTERVAL_SECONDS
+          ) {
+            void syncActiveDbSeconds(elapsed);
+          }
         }
         return;
       }
@@ -529,8 +844,72 @@ export function useFocusTimer({
         remainingSeconds: remaining,
         overtimeSeconds: 0,
       });
+      if (
+        snap.phase === "work" &&
+        elapsed - lastDbSyncedSecondRef.current >= DB_SYNC_INTERVAL_SECONDS
+      ) {
+        void syncActiveDbSeconds(elapsed);
+      }
     }
-  }, [commitSnapshot, getCurrentElapsedSeconds, handleNaturalCompletion]);
+  }, [
+    commitSnapshot,
+    getCurrentElapsedSeconds,
+    handleNaturalCompletion,
+    syncActiveDbSeconds,
+  ]);
+
+  // Freeze active timer as paused in localStorage & keepalive-PATCH SQLite on tab close/reload.
+  useEffect(() => {
+    const persistPausedOnExit = () => {
+      const snap = snapshotRef.current;
+      if (snap.status !== "running" && snap.status !== "overtime") {
+        saveLocalState(snap);
+        return;
+      }
+      const elapsed = getCurrentElapsedSeconds();
+      const remaining =
+        snap.mode === "stopwatch"
+          ? 0
+          : Math.max(0, snap.plannedSeconds - elapsed);
+      const overtime =
+        snap.mode === "sprint_50" &&
+        snap.phase === "work" &&
+        elapsed > snap.plannedSeconds
+          ? elapsed - snap.plannedSeconds
+          : 0;
+      writePersistedTimerState({
+        snapshot: {
+          ...snap,
+          status: "paused",
+          elapsedSeconds: elapsed,
+          remainingSeconds: remaining,
+          overtimeSeconds: overtime,
+        },
+        activeSessionId: activeSessionIdRef.current,
+        startedAtIso: startedAtIsoRef.current,
+        savedAtMs: Date.now(),
+      });
+      const activeId = activeSessionIdRef.current;
+      if (activeId !== null && snap.phase === "work") {
+        try {
+          void fetch(`/api/focus-sessions/${activeId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ actual_seconds: elapsed }),
+            keepalive: true,
+          });
+        } catch {
+          // Ignore unload fetch failure; localStorage holds exact snapshot.
+        }
+      }
+    };
+    window.addEventListener("pagehide", persistPausedOnExit);
+    window.addEventListener("beforeunload", persistPausedOnExit);
+    return () => {
+      window.removeEventListener("pagehide", persistPausedOnExit);
+      window.removeEventListener("beforeunload", persistPausedOnExit);
+    };
+  }, [getCurrentElapsedSeconds, saveLocalState]);
 
   useEffect(() => {
     if (snapshot.status !== "running" && snapshot.status !== "overtime") {
@@ -552,6 +931,9 @@ export function useFocusTimer({
   const selectMode = useCallback(
     (mode: FocusSessionMode) => {
       const snap = snapshotRef.current;
+      if (activeSessionIdRef.current !== null) {
+        void discardActiveDbSession();
+      }
       resetTimingRefs();
       const planned = getPlannedSecondsFor(
         mode,
@@ -571,7 +953,7 @@ export function useFocusTimer({
         lastCompletionBanner: null,
       });
     },
-    [commitSnapshot, resetTimingRefs]
+    [commitSnapshot, discardActiveDbSession, resetTimingRefs]
   );
 
   const setCustomMinutes = useCallback(
@@ -657,10 +1039,11 @@ export function useFocusTimer({
       snap.customMinutes,
       settingsRef.current
     );
+    const startedAt = new Date().toISOString();
     accumulatedMsRef.current = 0;
     segmentStartMsRef.current = Date.now();
-    startedAtIsoRef.current = new Date().toISOString();
-    commitSnapshot({
+    startedAtIsoRef.current = startedAt;
+    const nextSnap: TimerSnapshot = {
       ...snap,
       status: "running",
       plannedSeconds: planned,
@@ -668,8 +1051,19 @@ export function useFocusTimer({
       remainingSeconds: planned,
       overtimeSeconds: 0,
       lastCompletionBanner: null,
-    });
-  }, [commitSnapshot, resume]);
+    };
+    commitSnapshot(nextSnap);
+    if (snap.phase === "work") {
+      void discardActiveDbSession().then(() => {
+        createActiveDbSession(nextSnap, startedAt);
+      });
+    }
+  }, [
+    commitSnapshot,
+    createActiveDbSession,
+    discardActiveDbSession,
+    resume,
+  ]);
 
   const pause = useCallback(() => {
     const snap = snapshotRef.current;
@@ -698,10 +1092,16 @@ export function useFocusTimer({
           : Math.max(0, snap.plannedSeconds - elapsed),
       overtimeSeconds: isOvertime ? elapsed - snap.plannedSeconds : 0,
     });
-  }, [commitSnapshot, getCurrentElapsedSeconds]);
+    if (snap.phase === "work") {
+      void syncActiveDbSeconds(elapsed);
+    }
+  }, [commitSnapshot, getCurrentElapsedSeconds, syncActiveDbSeconds]);
 
   const reset = useCallback(() => {
     const snap = snapshotRef.current;
+    if (activeSessionIdRef.current !== null) {
+      void discardActiveDbSession();
+    }
     resetTimingRefs();
     const planned =
       snap.mode === "sprint_50" && snap.plannedSeconds > 0
@@ -721,7 +1121,7 @@ export function useFocusTimer({
       remainingSeconds: planned,
       overtimeSeconds: 0,
     });
-  }, [commitSnapshot, resetTimingRefs]);
+  }, [commitSnapshot, discardActiveDbSession, resetTimingRefs]);
 
   const skipBreak = useCallback(() => {
     const snap = snapshotRef.current;
@@ -874,6 +1274,9 @@ export function useFocusTimer({
 
       const isFullCompletion = elapsed >= snap.plannedSeconds;
       if (!isFullCompletion && elapsed < 60) {
+        if (activeSessionIdRef.current !== null) {
+          void discardActiveDbSession();
+        }
         resetTimingRefs();
         commitSnapshot({
           ...snap,
@@ -932,6 +1335,7 @@ export function useFocusTimer({
     },
     [
       commitSnapshot,
+      discardActiveDbSession,
       getCurrentElapsedSeconds,
       persistFocusSession,
       reset,
@@ -948,10 +1352,11 @@ export function useFocusTimer({
       snap.customMinutes,
       settingsRef.current
     );
+    const startedAt = new Date().toISOString();
     accumulatedMsRef.current = 0;
     segmentStartMsRef.current = Date.now();
-    startedAtIsoRef.current = new Date().toISOString();
-    commitSnapshot({
+    startedAtIsoRef.current = startedAt;
+    const nextSnap: TimerSnapshot = {
       ...snap,
       mode: "office_50_10",
       phase: "work",
@@ -961,8 +1366,12 @@ export function useFocusTimer({
       remainingSeconds: planned,
       overtimeSeconds: 0,
       lastCompletionBanner: null,
+    };
+    commitSnapshot(nextSnap);
+    void discardActiveDbSession().then(() => {
+      createActiveDbSession(nextSnap, startedAt);
     });
-  }, [commitSnapshot]);
+  }, [commitSnapshot, createActiveDbSession, discardActiveDbSession]);
 
   const startTaskSprint = useCallback(
     (task: Task) => {
@@ -971,10 +1380,11 @@ export function useFocusTimer({
         task.timebox_minutes && task.timebox_minutes > 0
           ? task.timebox_minutes * 60
           : SPRINT_50_SECONDS;
+      const startedAt = new Date().toISOString();
       accumulatedMsRef.current = 0;
       segmentStartMsRef.current = Date.now();
-      startedAtIsoRef.current = new Date().toISOString();
-      commitSnapshot({
+      startedAtIsoRef.current = startedAt;
+      const nextSnap: TimerSnapshot = {
         ...snap,
         mode: "sprint_50",
         phase: "work",
@@ -987,9 +1397,13 @@ export function useFocusTimer({
         linkedTaskId: task.id,
         linkedGoalId: task.goal_id,
         lastCompletionBanner: null,
+      };
+      commitSnapshot(nextSnap);
+      void discardActiveDbSession().then(() => {
+        createActiveDbSession(nextSnap, startedAt);
       });
     },
-    [commitSnapshot]
+    [commitSnapshot, createActiveDbSession, discardActiveDbSession]
   );
 
   const startTaskFocus = useCallback(
@@ -1007,10 +1421,11 @@ export function useFocusTimer({
         snap.customMinutes,
         settingsRef.current
       );
+      const startedAt = new Date().toISOString();
       accumulatedMsRef.current = 0;
       segmentStartMsRef.current = Date.now();
-      startedAtIsoRef.current = new Date().toISOString();
-      commitSnapshot({
+      startedAtIsoRef.current = startedAt;
+      const nextSnap: TimerSnapshot = {
         ...snap,
         mode: nextMode,
         phase: "work",
@@ -1023,9 +1438,13 @@ export function useFocusTimer({
         linkedTaskId: task.id,
         linkedGoalId: task.goal_id,
         lastCompletionBanner: null,
+      };
+      commitSnapshot(nextSnap);
+      void discardActiveDbSession().then(() => {
+        createActiveDbSession(nextSnap, startedAt);
       });
     },
-    [commitSnapshot, startTaskSprint]
+    [commitSnapshot, createActiveDbSession, discardActiveDbSession, startTaskSprint]
   );
 
   const startGoalSprint = useCallback(
@@ -1039,10 +1458,11 @@ export function useFocusTimer({
       const label = cleanMilestone
         ? `${goal.title}: ${cleanMilestone}`
         : goal.title;
+      const startedAt = new Date().toISOString();
       accumulatedMsRef.current = 0;
       segmentStartMsRef.current = Date.now();
-      startedAtIsoRef.current = new Date().toISOString();
-      commitSnapshot({
+      startedAtIsoRef.current = startedAt;
+      const nextSnap: TimerSnapshot = {
         ...snap,
         mode: "sprint_50",
         phase: "work",
@@ -1055,9 +1475,13 @@ export function useFocusTimer({
         linkedTaskId: null,
         linkedGoalId: goal.id,
         lastCompletionBanner: null,
+      };
+      commitSnapshot(nextSnap);
+      void discardActiveDbSession().then(() => {
+        createActiveDbSession(nextSnap, startedAt);
       });
     },
-    [commitSnapshot]
+    [commitSnapshot, createActiveDbSession, discardActiveDbSession]
   );
 
   const startGoalFocus = useCallback(
@@ -1079,10 +1503,11 @@ export function useFocusTimer({
       const label = cleanMilestone
         ? `${goal.title}: ${cleanMilestone}`
         : goal.title;
+      const startedAt = new Date().toISOString();
       accumulatedMsRef.current = 0;
       segmentStartMsRef.current = Date.now();
-      startedAtIsoRef.current = new Date().toISOString();
-      commitSnapshot({
+      startedAtIsoRef.current = startedAt;
+      const nextSnap: TimerSnapshot = {
         ...snap,
         mode: nextMode,
         phase: "work",
@@ -1095,9 +1520,13 @@ export function useFocusTimer({
         linkedTaskId: null,
         linkedGoalId: goal.id,
         lastCompletionBanner: null,
+      };
+      commitSnapshot(nextSnap);
+      void discardActiveDbSession().then(() => {
+        createActiveDbSession(nextSnap, startedAt);
       });
     },
-    [commitSnapshot, startGoalSprint]
+    [commitSnapshot, createActiveDbSession, discardActiveDbSession, startGoalSprint]
   );
 
   const dismissBanner = useCallback(() => {

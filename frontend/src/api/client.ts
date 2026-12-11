@@ -511,6 +511,7 @@ export const api = {
     date?: string;
     mode?: FocusSessionMode;
     task_id?: number;
+    status?: FocusSession["status"];
     limit?: number;
   }): Promise<{ sessions: FocusSession[]; office_summary: OfficeSummary }> {
     const search = new URLSearchParams();
@@ -522,6 +523,9 @@ export const api = {
     }
     if (params?.task_id !== undefined) {
       search.set("task_id", String(params.task_id));
+    }
+    if (params?.status) {
+      search.set("status", params.status);
     }
     if (params?.limit !== undefined) {
       search.set("limit", String(params.limit));

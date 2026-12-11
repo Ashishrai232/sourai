@@ -806,6 +806,19 @@ class TestFocusSprintsOfficeCheckinsCockpitAndSuggestions(Phase2CockpitTestBase)
         self.assertEqual(r_start["session"]["status"], "active")
         self.assertIsNone(r_start["session"]["ended_at"])
 
+        # Active sessions are queryable via ?status=active and excluded from cockpit recent_sessions
+        c_act, act_body = self.client.request(
+            "GET", "/api/focus-sessions?status=active&limit=1"
+        )
+        self.assertEqual(c_act, 200)
+        self.assertEqual([s["id"] for s in act_body["sessions"]], [session_id])
+
+        c_cp_act, cp_act_body = self.client.request(
+            "GET", f"/api/cockpit?date={self.TEST_DATE}"
+        )
+        self.assertEqual(c_cp_act, 200)
+        self.assertNotIn(session_id, [s["id"] for s in cp_act_body["recent_sessions"]])
+
         # Complete active session via PATCH and atomically complete linked sprint task
         c_finish, r_finish = self.client.request(
             "PATCH",

@@ -1149,6 +1149,12 @@ def _handle_get_focus_sessions(
         else None
     )
     task_id = _parse_int_query(query, "task_id")
+    raw_status = _query_one(query, "status")
+    status_filter = (
+        validate_enum(raw_status, "status", _FOCUS_STATUSES)
+        if raw_status is not None and raw_status.strip() != ""
+        else None
+    )
     limit = _parse_int_query(query, "limit", min_val=1, max_val=200) or 50
 
     conditions: list[str] = []
@@ -1162,6 +1168,9 @@ def _handle_get_focus_sessions(
     if task_id is not None:
         conditions.append("fs.task_id = ?")
         params.append(task_id)
+    if status_filter is not None:
+        conditions.append("fs.status = ?")
+        params.append(status_filter)
 
     where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     rows = conn.execute(
@@ -1806,7 +1815,7 @@ def _handle_get_cockpit(
     session_rows = conn.execute(
         f"""
         {_FOCUS_BASE_SELECT}
-        WHERE fs.session_date = ?
+        WHERE fs.session_date = ? AND fs.status IN ('completed', 'interrupted')
         ORDER BY fs.id DESC
         LIMIT 20
         """,
