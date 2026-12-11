@@ -1,4 +1,6 @@
 import type {
+  AnalyticsRange,
+  AnalyticsResponseByRange,
   Book,
   BookCreate,
   BookFilters,
@@ -600,6 +602,16 @@ export const api = {
       }
     );
     return res.checkin;
+  },
+
+  getAnalytics<R extends AnalyticsRange>(
+    range: R,
+    date: string = getLocalDateIso()
+  ): Promise<AnalyticsResponseByRange[R]> {
+    const params = new URLSearchParams({ range, date });
+    return request<AnalyticsResponseByRange[R]>(
+      `/api/analytics?${params.toString()}`
+    );
   },
 };
 
