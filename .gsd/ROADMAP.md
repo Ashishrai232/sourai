@@ -7,7 +7,7 @@ updated: 2026-12-08T12:27:00+05:30
 # Roadmap
 
 > **Current Phase:** 4 - Progress Analytics & Graph Views (Daily / Weekly / Monthly / Yearly)
-> **Status:** Phase 3 Complete & Verified; Ready to plan Phase 4
+> **Status:** Planned (Ready to execute)
 
 ## Must-Haves (from SPEC)
 
@@ -65,10 +65,19 @@ updated: 2026-12-08T12:27:00+05:30
 ---
 
 ### Phase 4: Progress Analytics & Graph Views (Daily / Weekly / Monthly / Yearly)
-**Status:** ⬜ Not Started
+**Status:** 🔄 Planned (Ready to execute)
 **Depends on:** Phase 3
 **Objective:** Build SQL-backed aggregation endpoints and interactive Recharts + custom 365-day SVG heatmap views covering Daily, Weekly, Monthly, and Yearly progress across tasks, self-grooming consistency, focus minutes, reading pace, and mood trends.
-**Requirements:** REQ-10, REQ-11, REQ-12, REQ-13
+**Requirements:** REQ-10, REQ-11, REQ-12, REQ-13, REQ-16, NFR-01
+**Plans:**
+- [ ] `1-PLAN.md` (Wave 1): Schema v4 analytics indexes, `backend/analytics.py` multi-horizon SQL aggregation engine, and `test_api_and_db.py` updates
+- [ ] `2-PLAN.md` (Wave 1): Phase 4 TypeScript analytics contracts, typed `api.getAnalytics` client helper, and shared chart/date utilities
+- [ ] `3-PLAN.md` (Wave 2): `/api/analytics` REST dispatcher in `routes_analytics.py`, `server.py` wiring, and live analytics-driven Progress suggestions
+- [ ] `4-PLAN.md` (Wave 2): `DailyAnalyticsView` (`REQ-10`) and `WeeklyAnalyticsView` (`REQ-11`) modular Recharts & SVG components
+- [ ] `5-PLAN.md` (Wave 2): Custom 365-day `ActivityHeatmap365` SVG matrix, `MonthlyAnalyticsView` (`REQ-12`), and `YearlyAnalyticsView` (`REQ-13`)
+- [ ] `6-PLAN.md` (Wave 3): `ProgressView` container with period navigation & drill-down, `App.tsx` full wiring, and `SectionPreview.tsx` cleanup
+- [ ] `7-PLAN.md` (Wave 3): Comprehensive `backend/tests/test_phase4_analytics.py` integration, suggestion, and `<150ms` multi-year `NFR-01` benchmark suite
+- [ ] `8-PLAN.md` (Wave 4): Extended `scripts/verify_stack.py` Phase 4 E2E verification across restart and full empirical quality gate
 
 ---
 
