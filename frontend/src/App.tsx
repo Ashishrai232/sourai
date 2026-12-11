@@ -6,13 +6,14 @@ import { BookshelfView } from "./components/books/BookshelfView";
 import { GoalsView } from "./components/goals/GoalsView";
 import { HabitsView } from "./components/HabitsView";
 import { MiniTimerBar } from "./components/MiniTimerBar";
-import { SectionPreview } from "./components/SectionPreview";
+import { ProgressView } from "./components/progress/ProgressView";
 import { SettingsView } from "./components/SettingsView";
 import { SuggestionBar } from "./components/SuggestionBar";
 import { TodayCockpitView } from "./components/TodayCockpitView";
 import { WantsView } from "./components/wants/WantsView";
 import { useFocusTimer } from "./hooks/useFocusTimer";
 import type {
+  AnalyticsRange,
   Book,
   BookCreate,
   BookProgressPayload,
@@ -39,6 +40,7 @@ import type {
   SectionId,
   Settings,
   SettingsUpdate,
+  SuggestionActionIntent,
   SuggestionItem,
   TaskCreate,
   TaskUpdate,
@@ -51,6 +53,15 @@ import type {
 
 const DEFAULT_THEME: ThemeMode = "dark";
 const DEFAULT_ACCENT = "#6366f1";
+
+const PROGRESS_INTENT_RANGE: Partial<
+  Record<SuggestionActionIntent, AnalyticsRange>
+> = {
+  open_progress_daily: "daily",
+  open_progress_weekly: "weekly",
+  open_progress_monthly: "monthly",
+  open_progress_yearly: "yearly",
+};
 
 export function App() {
   const localToday = getLocalDateIso();
@@ -89,8 +100,17 @@ export function App() {
   const [recentCheckins, setRecentCheckins] = useState<DailyCheckin[]>([]);
   const [busyHabitId, setBusyHabitId] = useState<number | null>(null);
   const [savingCheckin, setSavingCheckin] = useState<boolean>(false);
+  const [progressRange, setProgressRange] = useState<AnalyticsRange>("daily");
+  const [progressDate, setProgressDate] = useState<string>(() =>
+    getLocalDateIso()
+  );
+  const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState<number>(0);
 
   const checkinSectionRef = useRef<HTMLDivElement>(null);
+
+  const bumpAnalyticsRefresh = useCallback(() => {
+    setAnalyticsRefreshKey((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     applyThemeAndAccent(theme, accentColor);
@@ -387,8 +407,16 @@ export function App() {
       void refreshCockpit(localToday);
       void refreshGoals();
       void refreshSuggestions(activeSection, localToday);
+      bumpAnalyticsRefresh();
     },
-    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+    ]
   );
 
   const timer = useFocusTimer({
@@ -411,11 +439,18 @@ export function App() {
         setApiError(null);
         void refreshCockpit(localToday);
         void refreshSuggestions(activeSection, localToday);
+        bumpAnalyticsRefresh();
       } finally {
         setSavingSettings(false);
       }
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshSuggestions,
+    ]
   );
 
   const handleToggleTheme = async () => {
@@ -466,9 +501,11 @@ export function App() {
       void refreshBooks(localToday);
       void refreshWants(localToday);
       void refreshSuggestions(activeSection, localToday);
+      bumpAnalyticsRefresh();
     },
     [
       activeSection,
+      bumpAnalyticsRefresh,
       localToday,
       refreshBooks,
       refreshCockpit,
@@ -492,9 +529,11 @@ export function App() {
       void refreshBooks(localToday);
       void refreshWants(localToday);
       void refreshSuggestions(activeSection, localToday);
+      bumpAnalyticsRefresh();
     },
     [
       activeSection,
+      bumpAnalyticsRefresh,
       localToday,
       refreshBooks,
       refreshCockpit,
@@ -514,9 +553,11 @@ export function App() {
       void refreshBooks(localToday);
       void refreshWants(localToday);
       void refreshSuggestions(activeSection, localToday);
+      bumpAnalyticsRefresh();
     },
     [
       activeSection,
+      bumpAnalyticsRefresh,
       localToday,
       refreshBooks,
       refreshCockpit,
@@ -534,8 +575,16 @@ export function App() {
         refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
+      bumpAnalyticsRefresh();
     },
-    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+    ]
   );
 
   const handleUpdateTask = useCallback(
@@ -546,8 +595,16 @@ export function App() {
         refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
+      bumpAnalyticsRefresh();
     },
-    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+    ]
   );
 
   const handleToggleTask = useCallback(
@@ -558,8 +615,16 @@ export function App() {
         refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
+      bumpAnalyticsRefresh();
     },
-    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+    ]
   );
 
   const handleDeleteTask = useCallback(
@@ -573,9 +638,11 @@ export function App() {
         refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
+      bumpAnalyticsRefresh();
     },
     [
       activeSection,
+      bumpAnalyticsRefresh,
       localToday,
       refreshCockpit,
       refreshGoals,
@@ -593,8 +660,10 @@ export function App() {
       syncJobs.push(loadHabitsForDate(habitsDate));
     }
     await Promise.all(syncJobs);
+    bumpAnalyticsRefresh();
   }, [
     activeSection,
+    bumpAnalyticsRefresh,
     habitsData,
     habitsDate,
     loadHabitsForDate,
@@ -656,11 +725,18 @@ export function App() {
         if (checkinRes.status === "fulfilled") {
           setRecentCheckins(checkinRes.value.recent);
         }
+        bumpAnalyticsRefresh();
       } finally {
         setSavingCheckin(false);
       }
     },
-    [activeSection, localToday, refreshCockpit, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshSuggestions,
+    ]
   );
 
   const syncGoalViews = useCallback(async () => {
@@ -670,8 +746,10 @@ export function App() {
       refreshCockpit(localToday),
       refreshSuggestions(activeSection, localToday),
     ]);
+    bumpAnalyticsRefresh();
   }, [
     activeSection,
+    bumpAnalyticsRefresh,
     localToday,
     refreshCockpit,
     refreshGoals,
@@ -743,7 +821,14 @@ export function App() {
       refreshBooks(localToday),
       refreshSuggestions(activeSection, localToday),
     ]);
-  }, [activeSection, localToday, refreshBooks, refreshSuggestions]);
+    bumpAnalyticsRefresh();
+  }, [
+    activeSection,
+    bumpAnalyticsRefresh,
+    localToday,
+    refreshBooks,
+    refreshSuggestions,
+  ]);
 
   const handleCreateBook = useCallback(
     async (payload: BookCreate) => {
@@ -823,12 +908,30 @@ export function App() {
         refreshGoals(),
         refreshSuggestions(activeSection, localToday),
       ]);
+      bumpAnalyticsRefresh();
     },
-    [activeSection, localToday, refreshCockpit, refreshGoals, refreshSuggestions]
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      localToday,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+    ]
   );
 
   const handleSuggestionActionItem = useCallback(
     (item: SuggestionItem) => {
+      const targetProgressRange = item.action_intent
+        ? PROGRESS_INTENT_RANGE[item.action_intent]
+        : undefined;
+      if (targetProgressRange) {
+        setProgressRange(targetProgressRange);
+        setProgressDate(localToday);
+        setActiveSection("progress");
+        return;
+      }
+
       switch (item.action_intent) {
         case "start_office":
           setActiveSection("today");
@@ -864,6 +967,9 @@ export function App() {
           }
           break;
         }
+        case "focus_goal":
+          setActiveSection("goals");
+          break;
         case "focus_book":
           setFocusedBookId(item.action_target_id ?? null);
           setActiveSection("bookshelf");
@@ -895,7 +1001,7 @@ export function App() {
           break;
       }
     },
-    [cockpit?.tasks, goals, timer]
+    [cockpit?.tasks, goals, localToday, timer]
   );
 
   const isConnected = health?.status === "ok";
@@ -955,6 +1061,8 @@ export function App() {
                     void refreshBooks(localToday);
                   } else if (activeSection === "wants") {
                     void refreshWants(localToday);
+                  } else if (activeSection === "progress") {
+                    bumpAnalyticsRefresh();
                   }
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 px-2.5 py-1 text-xs font-medium hover:bg-amber-500/15 transition-colors"
@@ -1092,12 +1200,16 @@ export function App() {
             onDeletePillar={handleDeletePillar}
           />
         ) : (
-          <SectionPreview
-            section="progress"
-            pillars={pillars}
-            settings={settings}
-            health={health}
-            onNavigate={setActiveSection}
+          <ProgressView
+            range={progressRange}
+            selectedDate={progressDate}
+            todayDate={localToday}
+            theme={theme}
+            accentColor={accentColor}
+            refreshKey={analyticsRefreshKey}
+            onChangeRange={setProgressRange}
+            onChangeDate={setProgressDate}
+            onNavigateSection={setActiveSection}
           />
         )}
       </div>
