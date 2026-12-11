@@ -139,12 +139,105 @@ def running_stack(db_path: Path) -> Iterator[str]:
 
 
 def verify_default_db_ready() -> None:
-    """Ensure default ./data/organizer.db initializes cleanly at schema version >= 3."""
+    """Ensure default ./data/organizer.db initializes cleanly at schema version >= 4."""
     version = init_db()
     default_path = get_db_path()
-    assert version >= 3, f"Expected default schema version >= 3, got {version}"
+    assert version >= 4, f"Expected default schema version >= 4, got {version}"
     assert default_path.is_file(), f"Expected default DB file at {default_path}"
     print(f"[PASS] Default DB initialized at {default_path} (schema v{version})")
+
+
+def _strip_query_ms(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy of an analytics payload without transient query_ms timing."""
+    return {k: v for k, v in payload.items() if k != "query_ms"}
+
+
+def verify_phase4_analytics(ui_base: str, today_str: str) -> dict[str, Any]:
+    """Verify Daily, Weekly, Monthly, Yearly /api/analytics and progress suggestions."""
+    d_status, daily = http_json(
+        "GET", f"{ui_base}/api/analytics?range=daily&date={today_str}"
+    )
+    assert d_status == 200
+    assert daily["range"] == "daily"
+    assert daily["date"] == today_str
+    assert daily["query_ms"] < 150, f"Daily analytics too slow: {daily['query_ms']}ms"
+    assert daily["score"]["tasks_completed"] == 2
+    assert daily["score"]["sprints_beaten"] == 2
+    assert daily["office_summary"]["completed_cycles"] == 2
+    assert daily["score"]["habits_done"] == 1
+    assert daily["reading"]["pages_read"] == 100
+    assert daily["checkin"]["mood_score"] == 4
+    assert daily["checkin"]["energy_score"] == 5
+
+    w_status, weekly = http_json(
+        "GET", f"{ui_base}/api/analytics?range=weekly&date={today_str}"
+    )
+    assert w_status == 200
+    assert weekly["range"] == "weekly"
+    assert weekly["query_ms"] < 150, f"Weekly analytics too slow: {weekly['query_ms']}ms"
+    assert len(weekly["days"]) == 7
+    assert weekly["summary"]["tasks_completed"] >= 2
+    assert weekly["summary"]["tasks_completed"] == 2
+    assert weekly["summary"]["office_cycles"] >= 2
+    assert weekly["summary"]["office_cycles"] == 2
+    assert weekly["summary"]["pages_read"] >= 100
+    assert weekly["summary"]["sprints_beaten"] == 2
+
+    m_status, monthly = http_json(
+        "GET", f"{ui_base}/api/analytics?range=monthly&date={today_str}"
+    )
+    assert m_status == 200
+    assert monthly["range"] == "monthly"
+    assert monthly["query_ms"] < 150, f"Monthly analytics too slow: {monthly['query_ms']}ms"
+    assert len(monthly["daily_trend"]) >= 28
+    assert len(monthly["pillar_balance"]) >= 1
+    assert monthly["summary"]["total_tasks_completed"] >= 2
+    assert monthly["summary"]["total_tasks_completed"] == 2
+    assert monthly["summary"]["total_office_cycles"] == 2
+    assert monthly["summary"]["total_pages_read"] >= 100
+    assert monthly["summary"]["books_completed"] >= 1
+    assert monthly["summary"]["goals_completed"] >= 1
+
+    y_status, yearly = http_json(
+        "GET", f"{ui_base}/api/analytics?range=yearly&date={today_str}"
+    )
+    assert y_status == 200
+    assert yearly["range"] == "yearly"
+    assert yearly["query_ms"] < 150, f"Yearly analytics too slow: {yearly['query_ms']}ms"
+    assert len(yearly["heatmap"]) in (365, 366)
+    assert len(yearly["months"]) == 12
+    today_cells = [cell for cell in yearly["heatmap"] if cell["date"] == today_str]
+    assert len(today_cells) == 1
+    assert today_cells[0]["level"] >= 1
+    assert today_cells[0]["tasks_completed"] == 2
+    assert yearly["summary"]["tasks_completed"] == 2
+    assert yearly["summary"]["office_cycles"] == 2
+    assert yearly["summary"]["books_finished"] >= 1
+    assert yearly["summary"]["pages_read"] >= 100
+    assert yearly["summary"]["goals_completed"] >= 1
+    assert yearly["summary"]["sprints_beaten"] >= 2
+
+    psug_status, psug = http_json(
+        "GET", f"{ui_base}/api/suggestions?section=progress&date={today_str}"
+    )
+    assert psug_status == 200
+    assert psug["section"] == "progress"
+    assert len(psug["suggestions"]) >= 2
+    psug_ids = {item["id"] for item in psug["suggestions"]}
+    assert {
+        "progress-weekly-consistency",
+        "progress-office-pace",
+        "progress-reading-pace",
+        "progress-pillar-balance",
+    }.issubset(psug_ids), f"Unexpected progress suggestions: {psug}"
+
+    return {
+        "daily": _strip_query_ms(daily),
+        "weekly": _strip_query_ms(weekly),
+        "monthly": _strip_query_ms(monthly),
+        "yearly": _strip_query_ms(yearly),
+        "progress_suggestions": psug,
+    }
 
 
 def main() -> None:
@@ -163,7 +256,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="sourai_e2e_") as tmpdir:
         e2e_db = Path(tmpdir) / "e2e.db"
 
-        # Session 1: boot stack, verify Phase 1-3 round-trips via Vite /api proxy
+        # Session 1: boot stack, verify Phase 1-4 round-trips via Vite /api proxy
         with running_stack(e2e_db) as ui_base:
             ui_status, ui_html = http_get_text(f"{ui_base}/")
             assert ui_status == 200 and "SOURAI" in ui_html
@@ -171,7 +264,7 @@ def main() -> None:
             health_status, health = http_json("GET", f"{ui_base}/api/health")
             assert health_status == 200
             assert health["status"] == "ok"
-            assert health["schema_version"] == 3
+            assert health["schema_version"] == 4
             assert "book_logs" in health["tables"]
             assert Path(health["db_path"]).resolve() == e2e_db.resolve()
 
@@ -569,14 +662,20 @@ def main() -> None:
                 assert s_body["section"] == section
                 assert len(s_body["suggestions"]) >= 1
 
+            session1_analytics = verify_phase4_analytics(ui_base, today_str)
+
             print(
-                "[PASS] Session 1: Vite UI, /api proxy, Phase 2 & Phase 3 endpoints, and 7-section live suggestions verified."
+                "[PASS] Session 1: Vite UI, /api proxy, Phase 2-4 endpoints, multi-horizon analytics, and 7-section live suggestions verified."
             )
 
         print("[PASS] Session 1 teardown: API & UI ports closed with zero orphans.")
 
-        # Session 2: restart against same e2e.db and assert full Phase 2 & Phase 3 persistence
+        # Session 2: restart against same e2e.db and assert full Phase 2-4 persistence
         with running_stack(e2e_db) as ui_base:
+            s2_health_status, s2_health = http_json("GET", f"{ui_base}/api/health")
+            assert s2_health_status == 200
+            assert s2_health["schema_version"] == 4
+
             _, persisted_settings = http_json("GET", f"{ui_base}/api/settings")
             assert persisted_settings["theme"] == "light"
             assert persisted_settings["accent_color"] == "#10b981"
@@ -670,8 +769,20 @@ def main() -> None:
             assert want_by_id[want_id]["is_ready_to_buy"] is True
             assert want_by_id[want_id]["reward_goal_id"] == reward_goal_id
 
+            session2_analytics = verify_phase4_analytics(ui_base, today_str)
+            for horizon in (
+                "daily",
+                "weekly",
+                "monthly",
+                "yearly",
+                "progress_suggestions",
+            ):
+                assert session2_analytics[horizon] == session1_analytics[horizon], (
+                    f"Phase 4 {horizon} analytics changed across restart."
+                )
+
             print(
-                "[PASS] Session 2: Settings, Pillars, Sprints, Habits/Freezes, Office 50-10, Check-ins, Goals, Bookshelf, and Wants persisted across restart."
+                "[PASS] Session 2: Settings, Pillars, Sprints, Habits/Freezes, Office 50-10, Check-ins, Goals, Bookshelf, Wants, and Phase 4 Analytics persisted identically across restart."
             )
 
         print("[PASS] Session 2 teardown: API & UI ports closed cleanly.")
