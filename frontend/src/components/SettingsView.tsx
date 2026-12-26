@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type RefObject } from "react";
 import {
   AlertCircle,
   Bell,
@@ -14,16 +14,21 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { ApiError, normalizeHexColor } from "../api/client";
+import { api, ApiError, normalizeHexColor } from "../api/client";
 import type {
+  BackupImportResult,
   HealthStatus,
   Pillar,
   PillarCreate,
   PillarUpdate,
   Settings,
   SettingsUpdate,
+  StarterTemplatePack,
+  TemplateApplyResult,
   ThemeMode,
 } from "../types/sourai";
+import { DataBackupCard } from "./DataBackupCard";
+import { StarterTemplatesCard } from "./StarterTemplatesCard";
 
 export interface SettingsViewProps {
   settings: Settings | null;
@@ -34,6 +39,16 @@ export interface SettingsViewProps {
   onCreatePillar: (payload: PillarCreate) => Promise<void>;
   onUpdatePillar: (id: number, patch: PillarUpdate) => Promise<void>;
   onDeletePillar: (id: number) => Promise<void>;
+  templates?: StarterTemplatePack[];
+  templatesLoading?: boolean;
+  onApplyTemplates?: (opts: {
+    pack_ids?: string[];
+    apply_all?: boolean;
+  }) => Promise<TemplateApplyResult>;
+  onRefreshTemplates?: () => Promise<void> | void;
+  onRestoreComplete?: (result: BackupImportResult) => Promise<void> | void;
+  backupSectionRef?: RefObject<HTMLDivElement>;
+  templatesSectionRef?: RefObject<HTMLDivElement>;
 }
 
 const ACCENT_PRESETS: { name: string; hex: string }[] = [
@@ -66,6 +81,13 @@ export function SettingsView({
   onCreatePillar,
   onUpdatePillar,
   onDeletePillar,
+  templates,
+  templatesLoading = false,
+  onApplyTemplates,
+  onRefreshTemplates,
+  onRestoreComplete,
+  backupSectionRef,
+  templatesSectionRef,
 }: SettingsViewProps) {
   const currentTheme: ThemeMode = settings?.theme ?? "dark";
   const currentAccent = normalizeHexColor(settings?.accent_color ?? "#6366f1");
@@ -870,7 +892,32 @@ export function SettingsView({
         </form>
       </section>
 
-      {/* Row 3: Local Storage Diagnostics */}
+      {/* Row 3: Data & Backup */}
+      <div
+        id="data-backup-section"
+        ref={backupSectionRef}
+        className="scroll-mt-6"
+      >
+        <DataBackupCard onRestoreComplete={onRestoreComplete} />
+      </div>
+
+      {/* Row 4: Starter Templates */}
+      <div
+        id="starter-templates-section"
+        ref={templatesSectionRef}
+        className="scroll-mt-6"
+      >
+        <StarterTemplatesCard
+          packs={templates ?? []}
+          loading={templatesLoading}
+          onApplyTemplates={
+            onApplyTemplates ?? ((opts) => api.applyTemplates(opts))
+          }
+          onRefresh={onRefreshTemplates}
+        />
+      </div>
+
+      {/* Row 5: Local Storage Diagnostics */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
