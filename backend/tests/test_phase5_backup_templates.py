@@ -982,5 +982,234 @@ class Phase5BackupTests(Phase5TestBase):
         self.assertEqual(reexported["counts"]["book_logs"], 0)
 
 
+class Phase5TemplatesAndSuggestionsTests(Phase5TestBase):
+    """Verify optional starter templates, idempotency, pillar fallback, and suggestions."""
+
+    def _get_suggestions(self, section: str) -> dict[str, dict[str, Any]]:
+        status, body = self.client.request(
+            "GET", f"/api/suggestions?section={section}&date={self.TEST_DATE}"
+        )
+        self.assertEqual(status, 200, f"Suggestions failed for {section}: {body}")
+        return {item["id"]: item for item in body["suggestions"]}
+
+    def test_zero_state_templates_and_suggestions_lifecycle(self) -> None:
+        # Fresh DB must NOT auto-seed starter templates.
+        _, initial_export = self._export_backup()
+        for table in ("habits", "tasks", "goals", "milestones", "books", "wants"):
+            self.assertEqual(
+                initial_export["counts"][table],
+                0,
+                f"Fresh DB unexpectedly seeded '{table}'",
+            )
+
+        status, tpl_body = self.client.request(
+            "GET", f"/api/templates?date={self.TEST_DATE}"
+        )
+        self.assertEqual(status, 200, f"GET /api/templates failed: {tpl_body}")
+        self.assertEqual(tpl_body["date"], self.TEST_DATE)
+        self.assertEqual(tpl_body["total_packs"], 3)
+        self.assertEqual(tpl_body["applied_packs"], 0)
+        packs_by_id = {p["id"]: p for p in tpl_body["packs"]}
+        self.assertEqual(
+            set(packs_by_id.keys()),
+            {"grooming_daily", "office_sprint_starter", "mind_reading_starter"},
+        )
+        for pack in tpl_body["packs"]:
+            self.assertEqual(pack["items_existing"], 0)
+            self.assertIs(pack["is_applied"], False)
+
+        # Zero-state suggestions include Phase 5 backup & template intents.
+        today_sugs = self._get_suggestions("today")
+        self.assertIn("today-starter-templates", today_sugs)
+        self.assertEqual(
+            today_sugs["today-starter-templates"]["action_intent"],
+            "open_templates",
+        )
+
+        habits_sugs = self._get_suggestions("habits")
+        self.assertIn("habits-starter-templates", habits_sugs)
+        self.assertEqual(
+            habits_sugs["habits-starter-templates"]["action_intent"],
+            "open_templates",
+        )
+
+        settings_sugs = self._get_suggestions("settings")
+        self.assertIn("settings-json-backup", settings_sugs)
+        self.assertEqual(
+            settings_sugs["settings-json-backup"]["action_intent"],
+            "open_backup",
+        )
+        self.assertIn("settings-starter-templates", settings_sugs)
+        self.assertEqual(
+            settings_sugs["settings-starter-templates"]["action_intent"],
+            "open_templates",
+        )
+
+        # Single-pack apply creates 6 grooming habits and marks pack applied.
+        a_status, applied = self.client.request(
+            "POST",
+            "/api/templates/apply",
+            body={"pack_id": "grooming_daily", "date": self.TEST_DATE},
+        )
+        self.assertEqual(a_status, 200, f"Single apply failed: {applied}")
+        self.assertEqual(applied["applied_pack_ids"], ["grooming_daily"])
+        self.assertEqual(applied["created"]["habits"], 6)
+        self.assertEqual(applied["created_total"], 6)
+        self.assertEqual(applied["skipped_total"], 0)
+        applied_packs = {p["id"]: p for p in applied["packs"]}
+        self.assertIs(applied_packs["grooming_daily"]["is_applied"], True)
+        self.assertIs(applied_packs["office_sprint_starter"]["is_applied"], False)
+        self.assertIs(applied_packs["mind_reading_starter"]["is_applied"], False)
+
+        # Second apply is strictly idempotent.
+        a2_status, applied_again = self.client.request(
+            "POST",
+            "/api/templates/apply",
+            body={"pack_id": "grooming_daily", "date": self.TEST_DATE},
+        )
+        self.assertEqual(a2_status, 200)
+        self.assertEqual(applied_again["created_total"], 0)
+        self.assertEqual(applied_again["skipped"]["habits"], 6)
+        self.assertEqual(applied_again["skipped_total"], 6)
+
+        # Starter-template suggestions disappear once habits exist; backup remains.
+        self.assertNotIn("today-starter-templates", self._get_suggestions("today"))
+        self.assertNotIn("habits-starter-templates", self._get_suggestions("habits"))
+        post_settings_sugs = self._get_suggestions("settings")
+        self.assertIn("settings-json-backup", post_settings_sugs)
+        self.assertNotIn("settings-starter-templates", post_settings_sugs)
+
+    def test_apply_all_cross_entity_linkage_and_idempotency(self) -> None:
+        # Install grooming first, then apply_all to verify partial skip + full install.
+        self.assertEqual(
+            self.client.request(
+                "POST",
+                "/api/templates/apply",
+                body={"pack_id": "grooming_daily", "date": self.TEST_DATE},
+            )[0],
+            200,
+        )
+
+        status, res = self.client.request(
+            "POST",
+            "/api/templates/apply",
+            body={"apply_all": True, "date": self.TEST_DATE},
+        )
+        self.assertEqual(status, 200, f"apply_all failed: {res}")
+        self.assertEqual(res["skipped"]["habits"], 6)
+        self.assertEqual(res["skipped_total"], 6)
+        self.assertEqual(res["created"]["habits"], 1)
+        self.assertEqual(res["created"]["goals"], 2)
+        self.assertEqual(res["created"]["milestones"], 6)
+        self.assertEqual(res["created"]["tasks"], 3)
+        self.assertEqual(res["created"]["books"], 2)
+        self.assertEqual(res["created"]["wants"], 1)
+        self.assertEqual(res["created_total"], 15)
+        self.assertTrue(all(p["is_applied"] is True for p in res["packs"]))
+
+        # Verify cross-entity foreign keys and book statuses.
+        _, snap = self._export_backup()
+        data = snap["data"]
+        goals_by_title = {g["title"]: g for g in data["goals"]}
+        office_goal = goals_by_title["Build a 5-hour Office 50-10 deep work streak"]
+        reading_goal = goals_by_title["Read 12 high-impact books this year"]
+
+        tasks_by_title = {t["title"]: t for t in data["tasks"]}
+        sprint_task = tasks_by_title["Clear top priority deep-work block"]
+        self.assertIsNotNone(sprint_task["goal_id"])
+        self.assertEqual(sprint_task["goal_id"], office_goal["id"])
+
+        wants_by_title = {w["title"]: w for w in data["wants"]}
+        reading_want = wants_by_title["Minimalist desk reading lamp"]
+        self.assertIsNotNone(reading_want["reward_goal_id"])
+        self.assertEqual(reading_want["reward_goal_id"], reading_goal["id"])
+
+        books_by_title = {b["title"]: b for b in data["books"]}
+        for title in ("Atomic Habits", "Deep Work"):
+            self.assertIn(title, books_by_title)
+            self.assertEqual(books_by_title[title]["status"], "to_read")
+
+        # Calling apply_all again creates 0 rows and skips all 21 items.
+        s2, res2 = self.client.request(
+            "POST",
+            "/api/templates/apply",
+            body={"apply_all": True, "date": self.TEST_DATE},
+        )
+        self.assertEqual(s2, 200)
+        self.assertEqual(res2["created_total"], 0)
+        self.assertEqual(res2["skipped_total"], 21)
+
+    def test_template_validation_and_custom_pillar_fallback(self) -> None:
+        invalid_apply_payloads: list[tuple[str, dict[str, Any]]] = [
+            ("missing_selector", {}),
+            ("unknown_pack_id", {"pack_id": "unknown_pack"}),
+            ("empty_pack_ids", {"pack_ids": []}),
+            ("invalid_date", {"pack_id": "grooming_daily", "date": "2026-02-30"}),
+        ]
+        for case_name, payload in invalid_apply_payloads:
+            with self.subTest(case=case_name):
+                status, body = self.client.request(
+                    "POST", "/api/templates/apply", body=payload
+                )
+                self.assertEqual(status, 400, f"{case_name}: {status} {body}")
+                self.assertEqual(body.get("error"), "validation_error")
+
+        bad_get_status, bad_get_body = self.client.request(
+            "GET", "/api/templates?date=2026-02-30"
+        )
+        self.assertEqual(bad_get_status, 400)
+        self.assertEqual(bad_get_body.get("error"), "validation_error")
+
+        # Replace all default pillars with a single custom pillar.
+        default_pillars = self._get_pillars(include_inactive=True)
+        cp_status, cp_body = self.client.request(
+            "POST",
+            "/api/pillars",
+            body={"name": "Custom Focus", "color": "#22c55e", "icon": "target"},
+        )
+        self.assertEqual(cp_status, 201, f"Custom pillar create failed: {cp_body}")
+        custom_pillar_id = cp_body["pillar"]["id"]
+
+        for pillar in default_pillars:
+            del_status, del_body = self.client.request(
+                "DELETE", f"/api/pillars/{pillar['id']}"
+            )
+            self.assertEqual(
+                del_status, 200, f"Delete pillar {pillar['id']} failed: {del_body}"
+            )
+
+        remaining = self._get_pillars(include_inactive=True)
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["id"], custom_pillar_id)
+        self.assertEqual(remaining[0]["name"], "Custom Focus")
+
+        # Apply two packs via pack_ids and confirm all rows attach to Custom Focus.
+        app_status, app_body = self.client.request(
+            "POST",
+            "/api/templates/apply",
+            body={
+                "pack_ids": ["grooming_daily", "mind_reading_starter"],
+                "date": self.TEST_DATE,
+            },
+        )
+        self.assertEqual(app_status, 200, f"Multi-pack apply failed: {app_body}")
+        self.assertEqual(app_body["created"]["habits"], 7)
+        self.assertEqual(app_body["created"]["goals"], 1)
+        self.assertEqual(app_body["created"]["milestones"], 3)
+        self.assertEqual(app_body["created"]["books"], 2)
+        self.assertEqual(app_body["created"]["wants"], 1)
+
+        _, snap = self._export_backup()
+        for table in ("habits", "goals", "books", "wants"):
+            rows = snap["data"][table]
+            self.assertGreaterEqual(len(rows), 1)
+            for row in rows:
+                self.assertEqual(
+                    row["pillar_id"],
+                    custom_pillar_id,
+                    f"Row in '{table}' did not fall back to Custom Focus: {row}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
