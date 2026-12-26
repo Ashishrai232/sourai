@@ -154,10 +154,12 @@ export function WantCard({
     <article
       ref={cardRef}
       data-want-id={want.id}
-      className={`rounded-2xl border bg-white dark:bg-surface-900 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all ${
+      className={`rounded-2xl border bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all sourai-card ${
         isFocused
           ? "border-accent ring-2 ring-accent/70 shadow-lg shadow-accent/10"
-          : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+          : want.is_reward_unlocked
+            ? "border-emerald-500/45 shadow-[0_0_24px_-8px_rgba(16,185,129,0.4)]"
+            : "border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.14]"
       } ${want.status === "archived" ? "opacity-80" : ""}`}
     >
       <div className="space-y-3">

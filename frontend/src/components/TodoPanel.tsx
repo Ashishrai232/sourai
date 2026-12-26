@@ -450,7 +450,7 @@ export function TodoPanel({
   return (
     <section
       aria-label="To-Do Manager & 50-Minute Sprints"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-4 sourai-card"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -937,17 +937,17 @@ export function TodoPanel({
             return (
               <li
                 key={task.id}
-                className={`rounded-xl border p-3 transition-colors ${
+                className={`rounded-xl border p-3 transition-all ${
                   task.is_completed
-                    ? "border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-surface-850/40"
+                    ? "border-slate-200/70 dark:border-white/[0.04] bg-slate-50/50 dark:bg-surface-950/30 opacity-80"
                     : isRunningInTimer
-                      ? "border-accent/50 bg-accent/5"
-                      : "border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-850/70 hover:border-slate-300 dark:hover:border-slate-700"
+                      ? "border-accent/50 bg-accent/8 shadow-[0_0_16px_-6px_rgb(var(--accent-rgb)/0.35)]"
+                      : "border-slate-200/80 dark:border-white/[0.06] bg-white/80 dark:bg-surface-850/60 hover:border-slate-300 dark:hover:border-white/[0.12]"
                 }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                   {/* Left: checkbox + title + metadata */}
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
                     <button
                       type="button"
                       disabled={isBusy}
@@ -956,10 +956,10 @@ export function TodoPanel({
                         task.is_completed ? "Reopen task" : "Complete task"
                       }
                       aria-pressed={task.is_completed}
-                      className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all ${
+                      className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-all ${
                         task.is_completed
-                          ? "border-emerald-500 bg-emerald-500 text-white"
-                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 text-transparent hover:border-accent"
+                          ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.45)]"
+                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 text-transparent hover:border-accent hover:bg-accent/10"
                       } disabled:opacity-50`}
                     >
                       <Check className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -1002,16 +1002,41 @@ export function TodoPanel({
                         </p>
                       )}
 
-                      {/* Metadata chips */}
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      {/* Clean inline metadata + max 2 accent pills */}
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${priorityInfo.badgeClass}`}
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 font-medium ${priorityInfo.badgeClass}`}
                         >
                           {priorityInfo.label}
                         </span>
 
+                        {sprintTagged && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 font-semibold text-accent tabular-nums">
+                            <Zap className="h-3 w-3" />
+                            <span>
+                              {sprintEstimate}m → {sprintTarget}m
+                            </span>
+                          </span>
+                        )}
+
+                        {task.is_completed && task.beat_timebox && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                            <Zap className="h-3 w-3" />
+                            <span>Beat 50m ⚡</span>
+                          </span>
+                        )}
+
+                        {task.is_completed &&
+                          sprintTagged &&
+                          !task.beat_timebox &&
+                          task.focus_minutes_logged > sprintTarget && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                              <span>Overtime</span>
+                            </span>
+                          )}
+
                         {task.pillar_name && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
                             <span
                               className="h-2 w-2 rounded-full shrink-0"
                               style={{
@@ -1025,12 +1050,12 @@ export function TodoPanel({
 
                         {task.due_date && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                            className={`inline-flex items-center gap-1 tabular-nums ${
                               isOverdue
-                                ? "border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                ? "font-semibold text-rose-500 dark:text-rose-400"
                                 : isDueToday
-                                  ? "border-accent/30 bg-accent/10 text-accent"
-                                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 text-slate-600 dark:text-slate-300"
+                                  ? "font-semibold text-accent"
+                                  : ""
                             }`}
                           >
                             <Calendar className="h-3 w-3" />
@@ -1045,43 +1070,18 @@ export function TodoPanel({
                         )}
 
                         {task.goal_title && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                            <Target className="h-3 w-3 text-accent" />
+                          <span className="inline-flex items-center gap-1">
+                            <Target className="h-3 w-3 text-accent/80" />
                             <span className="max-w-[140px] truncate">
                               {task.goal_title}
                             </span>
                           </span>
                         )}
 
-                        {sprintTagged && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent tabular-nums">
-                            <Zap className="h-3 w-3" />
-                            <span>
-                              {sprintEstimate}m → {sprintTarget}m Sprint
-                            </span>
-                          </span>
-                        )}
-
-                        {task.is_completed && task.beat_timebox && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            <Zap className="h-3 w-3" />
-                            <span>Beat 50m Clock ⚡</span>
-                          </span>
-                        )}
-
-                        {task.is_completed &&
-                          sprintTagged &&
-                          !task.beat_timebox &&
-                          task.focus_minutes_logged > sprintTarget && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                              <span>Overtime</span>
-                            </span>
-                          )}
-
                         {task.focus_minutes_logged > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                             <Clock className="h-3 w-3" />
-                            <span>{task.focus_minutes_logged}m focused</span>
+                            <span>{task.focus_minutes_logged}m</span>
                           </span>
                         )}
                       </div>

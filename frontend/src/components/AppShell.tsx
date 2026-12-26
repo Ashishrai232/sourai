@@ -132,18 +132,21 @@ export function AppShell({
   const currentMeta =
     NAV_SECTIONS.find((item) => item.id === activeSection) ?? NAV_SECTIONS[0];
 
+  const totalCycles = Math.max(1, Math.min(8, officeTargetHours));
+  const doneCycles = Math.max(0, officeCompletedCycles ?? 0);
+
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900 dark:bg-surface-950 dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#f6f7fb] text-slate-900 dark:bg-surface-950 dark:text-slate-100 sourai-aura">
       {/* Desktop collapsible sidebar */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 border-r border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-surface-900/95 backdrop-blur transition-all duration-200 ${
+        className={`hidden md:flex flex-col shrink-0 border-r border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-surface-900/85 backdrop-blur-xl transition-all duration-200 ${
           sidebarCollapsed ? "w-20" : "w-64"
         }`}
         aria-label="Primary navigation"
       >
         {/* Brand header */}
         <div
-          className={`flex items-center h-16 px-3.5 border-b border-slate-200 dark:border-slate-800/80 ${
+          className={`flex items-center h-16 px-3.5 border-b border-slate-200/80 dark:border-white/[0.06] ${
             sidebarCollapsed ? "justify-center gap-1" : "justify-between"
           }`}
         >
@@ -190,16 +193,22 @@ export function AppShell({
                 aria-label={section.label}
                 aria-keyshortcuts={String(index + 1)}
                 aria-current={isActive ? "page" : undefined}
-                className={`w-full flex items-center rounded-xl transition-colors text-sm font-medium ${
+                className={`relative w-full flex items-center rounded-xl transition-all duration-150 text-sm font-medium ${
                   sidebarCollapsed
                     ? "justify-center px-2 py-2.5"
                     : "gap-3 px-3 py-2.5"
                 } ${
                   isActive
-                    ? "bg-accent/15 text-accent border border-accent/30"
-                    : "text-slate-600 dark:text-slate-300 border border-transparent hover:bg-slate-100 dark:hover:bg-surface-850 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-gradient-to-r from-accent/18 via-accent/10 to-transparent text-accent border border-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                    : "text-slate-600 dark:text-slate-300 border border-transparent hover:bg-slate-100/90 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
+                {isActive && !sidebarCollapsed && (
+                  <span
+                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-accent shadow-[0_0_10px_rgb(var(--accent-rgb)/0.65)]"
+                    aria-hidden="true"
+                  />
+                )}
                 <Icon className="h-4 w-4 shrink-0" />
                 {!sidebarCollapsed && (
                   <>
@@ -218,14 +227,14 @@ export function AppShell({
         </nav>
 
         {/* Footer connection + theme indicator */}
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800/80">
+        <div className="p-3 border-t border-slate-200/80 dark:border-white/[0.06]">
           <div
             title={
               isConnected
                 ? `Local SQLite Connected (${theme} mode)`
                 : `Local SQLite Offline (${theme} mode)`
             }
-            className={`flex items-center rounded-xl px-2.5 py-2 bg-slate-100/80 dark:bg-surface-850/90 border border-slate-200/80 dark:border-slate-800 ${
+            className={`flex items-center rounded-xl px-2.5 py-2 bg-slate-100/80 dark:bg-surface-850/80 border border-slate-200/80 dark:border-white/[0.06] ${
               sidebarCollapsed ? "justify-center" : "justify-between gap-2"
             }`}
           >
@@ -265,7 +274,7 @@ export function AppShell({
       {/* Main workspace column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky top header */}
-        <header className="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800/80 bg-white/85 dark:bg-surface-950/85 backdrop-blur">
+        <header className="sticky top-0 z-20 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/80 dark:bg-surface-950/75 backdrop-blur-xl">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="md:hidden">
@@ -276,7 +285,7 @@ export function AppShell({
                   <span className="md:hidden text-xs font-bold tracking-[0.16em] text-accent">
                     SOURAI
                   </span>
-                  <h1 className="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white truncate">
+                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
                     {currentMeta.label}
                   </h1>
                 </div>
@@ -290,14 +299,14 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onClickOfficeBadge ?? (() => onSelectSection("today"))}
-                className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium tabular-nums transition-colors ${
+                className={`hidden sm:inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium tabular-nums transition-all ${
                   officeCompletedCycles !== undefined &&
                   officeCompletedCycles >= officeTargetHours
                     ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                     : officeCompletedCycles !== undefined &&
                         officeCompletedCycles > 0
                       ? "border-accent/35 bg-accent/10 text-accent hover:bg-accent/15"
-                      : "border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-surface-900 text-slate-700 dark:text-slate-300 hover:border-accent/40 hover:text-accent"
+                      : "border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-surface-900/90 text-slate-700 dark:text-slate-300 hover:border-accent/40 hover:text-accent"
                 }`}
                 title={
                   officeCompletedCycles !== undefined
@@ -313,10 +322,24 @@ export function AppShell({
                       : "text-accent"
                   }`}
                 />
-                <span>
+                <span className="font-mono text-[11px]">
                   {officeCompletedCycles !== undefined
-                    ? `Office ${officeWorkMinutes}-${officeBreakMinutes} · ${officeCompletedCycles}/${officeTargetHours}h`
-                    : `Office ${officeWorkMinutes}-${officeBreakMinutes} · ${officeTargetHours}h/day`}
+                    ? `${officeCompletedCycles}/${officeTargetHours}h`
+                    : `${officeWorkMinutes}-${officeBreakMinutes}`}
+                </span>
+                <span className="inline-flex items-center gap-1" aria-hidden="true">
+                  {Array.from({ length: totalCycles }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                        idx < doneCycles
+                          ? doneCycles >= officeTargetHours
+                            ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]"
+                            : "bg-accent shadow-[0_0_6px_rgb(var(--accent-rgb)/0.65)]"
+                          : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    />
+                  ))}
                 </span>
               </button>
 
@@ -326,7 +349,7 @@ export function AppShell({
                   onClick={onOpenShortcuts}
                   aria-label="Keyboard shortcuts"
                   title="Keyboard shortcuts (?)"
-                  className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors text-sm font-semibold font-mono"
+                  className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-surface-900/90 text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors text-sm font-semibold font-mono"
                 >
                   ?
                 </button>
@@ -345,7 +368,7 @@ export function AppShell({
                     ? "Switch to light mode"
                     : "Switch to dark mode"
                 }
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-surface-900/90 text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
               >
                 {theme === "dark" ? (
                   <Sun className="h-4 w-4" />
@@ -358,7 +381,7 @@ export function AppShell({
         </header>
 
         {/* Main section content */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8">
           <div className="max-w-6xl mx-auto">{children}</div>
         </main>
       </div>
@@ -366,7 +389,7 @@ export function AppShell({
       {/* Mobile 7-section bottom navigation */}
       <nav
         aria-label="Mobile section navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-surface-900/95 backdrop-blur"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/80 dark:border-white/[0.08] bg-white/90 dark:bg-surface-900/90 backdrop-blur-xl"
       >
         <div className="grid grid-cols-7">
           {NAV_SECTIONS.map((section, index) => {

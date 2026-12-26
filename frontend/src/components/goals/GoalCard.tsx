@@ -293,7 +293,13 @@ export function GoalCard({
   };
 
   return (
-    <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 sm:p-5 space-y-4 transition-colors">
+    <article
+      className={`rounded-2xl border bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-4 transition-all sourai-card ${
+        isTimerActiveForGoal
+          ? "border-accent/50 shadow-accent-glow"
+          : "border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.14]"
+      }`}
+    >
       {/* Header & Action Controls */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">

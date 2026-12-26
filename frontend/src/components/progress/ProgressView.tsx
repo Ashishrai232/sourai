@@ -229,7 +229,7 @@ export function ProgressView({
       {/* Horizon switcher & period navigation control bar */}
       <section
         aria-label="Progress controls"
-        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-3"
+        className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 space-y-3 sourai-card"
       >
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           {/* Horizon segmented tabs */}

@@ -227,14 +227,14 @@ export function getChartTheme(
   const rgbComma = accentRgb.replace(/ /g, ", ");
 
   const gridColor = isDark
-    ? "rgba(51, 65, 85, 0.55)"
-    : "rgba(203, 213, 225, 0.75)";
-  const axisStroke = isDark ? "#334155" : "#cbd5e1";
+    ? "rgba(148, 163, 184, 0.14)"
+    : "rgba(148, 163, 184, 0.35)";
+  const axisStroke = isDark ? "rgba(148, 163, 184, 0.22)" : "#cbd5e1";
   const tickColor = isDark ? "#94a3b8" : "#475569";
   const tooltipBg = isDark
-    ? "rgba(15, 23, 42, 0.96)"
-    : "rgba(255, 255, 255, 0.98)";
-  const tooltipBorder = isDark ? "#334155" : "#e2e8f0";
+    ? "rgba(12, 16, 26, 0.9)"
+    : "rgba(255, 255, 255, 0.94)";
+  const tooltipBorder = isDark ? "rgba(255, 255, 255, 0.1)" : "#e2e8f0";
   const tooltipText = isDark ? "#f1f5f9" : "#0f172a";
   const tooltipMutedText = isDark ? "#94a3b8" : "#64748b";
 
@@ -270,7 +270,8 @@ export function getChartTheme(
       borderColor: tooltipBorder,
       borderWidth: 1,
       borderStyle: "solid",
-      borderRadius: "12px",
+      borderRadius: "14px",
+      backdropFilter: "blur(10px)",
       color: tooltipText,
       fontSize: "12px",
       padding: "8px 12px",
@@ -333,7 +334,7 @@ export function getHeatmapCellFill(
 ): string {
   const isDark = theme === "dark";
   if (level === 0) {
-    return isDark ? "#1e293b" : "#e2e8f0";
+    return isDark ? "rgba(255, 255, 255, 0.045)" : "#e2e8f0";
   }
 
   const normalizedAccent = normalizeHexColor(accentColor);

@@ -188,7 +188,7 @@ export function DailyCheckinCard({
   return (
     <section
       aria-label="Daily Mood and Energy Check-In"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-4 sourai-card"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">

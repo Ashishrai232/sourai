@@ -14,6 +14,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  applyAtmosphere,
+  ATMOSPHERE_PRESETS,
+  getStoredAtmosphere,
+  type AtmosphereId,
+} from "../api/atmosphere";
 import { api, ApiError, normalizeHexColor } from "../api/client";
 import type {
   BackupImportResult,
@@ -91,6 +97,19 @@ export function SettingsView({
 }: SettingsViewProps) {
   const currentTheme: ThemeMode = settings?.theme ?? "dark";
   const currentAccent = normalizeHexColor(settings?.accent_color ?? "#6366f1");
+  const [atmosphere, setAtmosphere] = useState<AtmosphereId>(() =>
+    getStoredAtmosphere()
+  );
+
+  const handleAtmosphereChange = (next: AtmosphereId) => {
+    setAtmosphere(next);
+    applyAtmosphere(next);
+    setAppearanceSaved(
+      `Atmosphere switched to ${
+        ATMOSPHERE_PRESETS.find((p) => p.id === next)?.name ?? next
+      }.`
+    );
+  };
 
   const [customHexInput, setCustomHexInput] = useState<string>(currentAccent);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
@@ -334,7 +353,7 @@ export function SettingsView({
       {/* Row 1: Appearance & Office 50-10 */}
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Appearance & Theme */}
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-5 space-y-5">
+        <section className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-5 space-y-5 sourai-card">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2">
               <Palette className="h-4 w-4 text-accent" />
@@ -368,6 +387,47 @@ export function SettingsView({
               <span>{appearanceSaved}</span>
             </div>
           )}
+
+          {/* Atmosphere Studio */}
+          <div className="space-y-2">
+            <span className="block text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Atmosphere Studio
+            </span>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {ATMOSPHERE_PRESETS.map((preset) => {
+                const isSelected = atmosphere === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleAtmosphereChange(preset.id)}
+                    aria-pressed={isSelected}
+                    className={`rounded-xl border p-2.5 text-left transition-all ${
+                      isSelected
+                        ? "border-accent bg-accent/12 ring-1 ring-accent"
+                        : "border-slate-200/80 dark:border-white/[0.07] bg-slate-50/80 dark:bg-surface-850/70 hover:border-slate-300 dark:hover:border-white/[0.15]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 mb-1.5" aria-hidden="true">
+                      {preset.swatches.map((hex, i) => (
+                        <span
+                          key={i}
+                          className="h-3 w-3 rounded-full border border-white/20"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white leading-tight">
+                      {preset.name}
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-snug">
+                      {preset.tagline}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Theme toggle buttons */}
           <div className="space-y-2">

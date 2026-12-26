@@ -206,10 +206,10 @@ export function BookCard({
   return (
     <article
       ref={cardRef}
-      className={`rounded-2xl border bg-white dark:bg-surface-900 p-4 space-y-3.5 transition-all ${
+      className={`rounded-2xl border bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 space-y-3.5 transition-all sourai-card ${
         isFocused
           ? "border-accent ring-2 ring-accent shadow-md"
-          : "border-slate-200 dark:border-slate-800"
+          : "border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.14] hover:-translate-y-0.5"
       }`}
     >
       {/* Top section: Tactile cover/spine + metadata + interactive rating */}
@@ -235,6 +235,13 @@ export function BookCard({
           />
           {/* Subtle page edge highlight on right */}
           <div className="pointer-events-none absolute inset-y-1 right-0 w-0.5 bg-white/30" />
+          {/* Bookmark ribbon */}
+          {book.status === "reading" && (
+            <div
+              className="pointer-events-none absolute top-0 right-2 w-2.5 h-5 bg-white/85 shadow-sm"
+              style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)" }}
+            />
+          )}
 
           <div className="relative pl-3.5 pr-1.5 pt-2">
             <div className="h-[1px] w-full bg-current opacity-30 mb-1.5" />

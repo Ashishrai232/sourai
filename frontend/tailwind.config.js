@@ -12,17 +12,39 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          '"Plus Jakarta Sans"',
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"Segoe UI"',
+          "Roboto",
+          "sans-serif",
+        ],
+        mono: [
+          '"JetBrains Mono"',
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "monospace",
+        ],
+      },
       colors: {
         accent: {
           DEFAULT: "rgb(var(--accent-rgb) / <alpha-value>)",
           solid: "var(--accent)",
         },
         surface: {
-          950: "#090b10",
-          900: "#0f131c",
-          850: "#151a26",
-          800: "#1b2232",
+          950: "rgb(var(--surface-950-rgb) / <alpha-value>)",
+          900: "rgb(var(--surface-900-rgb) / <alpha-value>)",
+          850: "rgb(var(--surface-850-rgb) / <alpha-value>)",
+          800: "rgb(var(--surface-800-rgb) / <alpha-value>)",
         },
+      },
+      boxShadow: {
+        glass:
+          "0 1px 2px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
+        "accent-glow": "0 0 28px -6px rgb(var(--accent-rgb) / 0.45)",
       },
     },
   },

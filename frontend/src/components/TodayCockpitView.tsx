@@ -60,6 +60,51 @@ function clampPct(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
+function getGreetingPrefix(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function MiniScoreRing({ pct }: { pct: number }) {
+  const size = 44;
+  const stroke = 4.5;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - clampPct(pct) / 100);
+  const done = pct >= 100;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="-rotate-90 shrink-0"
+      aria-hidden="true"
+    >
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth={stroke}
+        className="stroke-slate-200 dark:stroke-white/[0.08]"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={circ}
+        strokeDashoffset={offset}
+        className={done ? "stroke-emerald-500" : "stroke-accent"}
+      />
+    </svg>
+  );
+}
+
 export function TodayCockpitView({
   cockpit,
   loading,
@@ -201,13 +246,36 @@ export function TodayCockpitView({
 
   return (
     <div className="space-y-5">
+      {/* Personal Ritual Greeting Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-accent">
+            {date} · Daily Sanctuary
+          </p>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-0.5">
+            {getGreetingPrefix()} —{" "}
+            <span className="text-slate-500 dark:text-slate-400 font-medium">
+              {officeSummary.is_target_met
+                ? "Office 5h target complete"
+                : `${officeSummary.remaining_cycles} Office ${officeSummary.remaining_cycles === 1 ? "cycle" : "cycles"} left`}
+            </span>
+          </h2>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <span>
+            {score.tasks_completed_today} tasks · {score.habits_completed_today}{" "}
+            routines · {score.focus_minutes_today}m focus
+          </span>
+        </div>
+      </div>
+
       {/* F-pattern Top Summary Strip */}
       <section
         aria-label="Today Cockpit Summary Metrics"
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {/* Card 1 — Today's Score */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+        {/* Card 1 — Today's Score with SVG ring */}
+        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Today&apos;s Score
@@ -215,36 +283,22 @@ export function TodayCockpitView({
             <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
                 {scorePct}%
-              </span>
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                {score.completed_items}/{score.total_items} items
-              </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {score.completed_items}/{score.total_items} items ·{" "}
+                {score.habits_completed_today} routines
+              </p>
             </div>
-
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-surface-850">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  scorePct >= 100 && score.total_items > 0
-                    ? "bg-emerald-500"
-                    : "bg-accent"
-                }`}
-                style={{ width: `${scorePct}%` }}
-              />
-            </div>
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {score.tasks_completed_today} tasks · {score.habits_completed_today}{" "}
-              routines
-            </p>
+            <MiniScoreRing pct={scorePct} />
           </div>
         </article>
 
-        {/* Card 2 — Office 50-10 Target */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+        {/* Card 2 — Office 50-10 Target with 5-cycle dot capsules */}
+        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Office {officeSummary.work_minutes}-{officeSummary.break_minutes}{" "}
@@ -255,8 +309,8 @@ export function TodayCockpitView({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                {officeSummary.completed_cycles} / {officeSummary.target_cycles}h
+              <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                {officeSummary.completed_cycles}/{officeSummary.target_cycles}h
               </span>
               <span
                 className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
@@ -273,13 +327,21 @@ export function TodayCockpitView({
               </span>
             </div>
 
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-surface-850">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  officeSummary.is_target_met ? "bg-emerald-500" : "bg-accent"
-                }`}
-                style={{ width: `${officePct}%` }}
-              />
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {Array.from({ length: Math.max(1, officeSummary.target_cycles) }).map(
+                (_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-2 flex-1 rounded-full transition-colors ${
+                      idx < officeSummary.completed_cycles
+                        ? officeSummary.is_target_met
+                          ? "bg-emerald-500"
+                          : "bg-accent"
+                        : "bg-slate-200 dark:bg-white/[0.08]"
+                    }`}
+                  />
+                )
+              )}
             </div>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -290,7 +352,7 @@ export function TodayCockpitView({
         </article>
 
         {/* Card 3 — Focus & 50m Sprints */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Focus &amp; 50m Sprints
@@ -300,7 +362,7 @@ export function TodayCockpitView({
 
           <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
                 {score.focus_minutes_today}m
               </span>
               <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
@@ -321,7 +383,7 @@ export function TodayCockpitView({
         </article>
 
         {/* Card 4 — Mood & Energy */}
-        <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-2.5">
+        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Mood &amp; Energy
@@ -335,7 +397,7 @@ export function TodayCockpitView({
           {checkin ? (
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
                   {checkin.mood_score}/5 · {checkin.energy_score}/5
                 </span>
                 <span className="rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
@@ -347,9 +409,20 @@ export function TodayCockpitView({
                   ? checkin.reflection
                   : `Checked in for ${date}`}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Mood {checkin.mood_score} · Energy {checkin.energy_score}
-              </p>
+              <div className="grid grid-cols-2 gap-2 pt-0.5" aria-hidden="true">
+                <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${(checkin.mood_score / 5) * 100}%` }}
+                  />
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-500"
+                    style={{ width: `${(checkin.energy_score / 5) * 100}%` }}
+                  />
+                </div>
+              </div>
             </div>
           ) : (
             <div className="space-y-2">

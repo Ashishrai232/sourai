@@ -31,6 +31,7 @@ import type {
   Settings,
   Task,
 } from "../types/sourai";
+import { TimerRing } from "./timer/TimerRing";
 
 export interface FocusTimerPanelProps {
   timer: FocusTimerController;
@@ -430,7 +431,7 @@ export function FocusTimerPanel({
   return (
     <section
       aria-label="Focus Timer & Office 50-10"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-4 sourai-card"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -535,8 +536,8 @@ export function FocusTimerPanel({
             </div>
           </div>
 
-          {/* Segmented cycle blocks + overall bar */}
-          <div className="space-y-1.5">
+          {/* Segmented hourly capsules + overall bar */}
+          <div className="space-y-2">
             <div
               className="grid gap-1.5"
               style={{
@@ -555,17 +556,19 @@ export function FocusTimerPanel({
                 return (
                   <div
                     key={idx}
-                    title={`Cycle ${idx + 1} (${officeWorkMinutes}m)`}
-                    className={`h-2.5 rounded-full transition-all ${
+                    title={`Hour ${idx + 1} (${officeWorkMinutes}m)`}
+                    className={`flex items-center justify-center rounded-lg border py-1 text-[10px] font-mono font-semibold transition-all ${
                       isDone
                         ? isTargetMet
-                          ? "bg-emerald-500"
-                          : "bg-accent"
+                          ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                          : "border-accent/40 bg-accent/18 text-accent shadow-[0_0_12px_-4px_rgb(var(--accent-rgb)/0.6)]"
                         : isInProgress
-                          ? "bg-accent/45 ring-1 ring-accent animate-pulse"
-                          : "bg-slate-200 dark:bg-surface-800"
+                          ? "border-accent/50 bg-accent/10 text-accent animate-pulse"
+                          : "border-slate-200/80 dark:border-white/[0.06] bg-white/70 dark:bg-surface-900/70 text-slate-400 dark:text-slate-500"
                     }`}
-                  />
+                  >
+                    H{idx + 1}
+                  </div>
                 );
               })}
             </div>
@@ -579,7 +582,7 @@ export function FocusTimerPanel({
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+              <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                 {progressPct}%
               </span>
             </div>
@@ -707,46 +710,23 @@ export function FocusTimerPanel({
       )}
 
       {/* Main Countdown / Stopwatch Card */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-surface-950/60 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${phaseBadge.className}`}
-          >
-            {timer.mode === "sprint_50" ? (
-              <Zap className="h-3.5 w-3.5" />
-            ) : (
-              <Clock className="h-3.5 w-3.5" />
-            )}
-            <span>{phaseBadge.text}</span>
-          </span>
-
-          <div
-            aria-live="polite"
-            className={`text-4xl sm:text-5xl font-bold tracking-tight tabular-nums ${
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.06] bg-gradient-to-b from-slate-50/90 to-white dark:from-surface-950/70 dark:to-surface-900/60 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col items-center text-center space-y-1.5">
+          <TimerRing
+            clockDisplay={clockDisplay}
+            progressPct={countdownProgressPct}
+            phaseText={phaseBadge.text}
+            phaseClassName={phaseBadge.className}
+            isRunning={timer.status === "running" || timer.status === "overtime"}
+            isPaused={timer.status === "paused"}
+            isBreak={timer.phase === "break"}
+            isOvertime={
               timer.mode === "sprint_50" && timer.status === "overtime"
-                ? "text-amber-500 dark:text-amber-400"
-                : timer.phase === "break"
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-slate-900 dark:text-white"
-            }`}
-          >
-            {clockDisplay}
-          </div>
-
-          {timer.mode !== "stopwatch" && (
-            <div className="w-full max-w-sm h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-surface-800">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  timer.status === "overtime"
-                    ? "bg-amber-500"
-                    : timer.phase === "break"
-                      ? "bg-emerald-500"
-                      : "bg-accent"
-                }`}
-                style={{ width: `${countdownProgressPct}%` }}
-              />
-            </div>
-          )}
+            }
+            isSprint={timer.mode === "sprint_50"}
+            isStopwatch={timer.mode === "stopwatch"}
+            subLabel={timer.label}
+          />
 
           {timer.mode === "sprint_50" && timer.status === "overtime" && (
             <p className="text-xs font-medium text-amber-600 dark:text-amber-300">

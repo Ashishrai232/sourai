@@ -120,7 +120,7 @@ export function TodayRoutinesCard({
   return (
     <section
       aria-label="Self-Grooming & Daily Routines"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-4 sourai-card"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -240,7 +240,7 @@ export function TodayRoutinesCard({
                     return (
                       <div
                         key={habit.id}
-                        className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-surface-850/60 px-3 py-2 transition-colors"
+                        className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-slate-50/70 dark:bg-surface-850/55 px-3 py-2 transition-all hover:border-slate-300 dark:hover:border-white/[0.12]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <button
@@ -255,12 +255,12 @@ export function TodayRoutinesCard({
                                 ? `Unmark ${habit.title}`
                                 : `Complete ${habit.title}`
                             }
-                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-all ${
                               isCompleted
-                                ? "border-emerald-500 bg-emerald-500 text-white"
+                                ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.45)]"
                                 : isFrozen
                                   ? "border-sky-500/60 bg-sky-500/15 text-sky-600 dark:text-sky-300"
-                                  : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 hover:border-accent"
+                                  : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 hover:border-accent hover:bg-accent/10"
                             } disabled:opacity-50`}
                           >
                             {isCompleted ? (

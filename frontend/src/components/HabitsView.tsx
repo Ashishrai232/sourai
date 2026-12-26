@@ -985,7 +985,7 @@ export function HabitsView({
             return (
               <section
                 key={group.key}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 sm:p-5 space-y-3"
+                className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-3 sourai-card"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -1046,7 +1046,7 @@ export function HabitsView({
                       return (
                         <div
                           key={habit.id}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-slate-50/70 dark:bg-surface-850/70 p-3.5 space-y-3 transition-colors"
+                          className="rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-slate-50/70 dark:bg-surface-850/60 p-3.5 space-y-3 transition-all hover:border-slate-300 dark:hover:border-white/[0.12]"
                         >
                           {isEditing ? (
                             <HabitFormPanel
@@ -1079,12 +1079,12 @@ export function HabitsView({
                                         ? `Unmark ${habit.title} for ${selectedDate}`
                                         : `Check off ${habit.title} for ${selectedDate}`
                                     }
-                                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border transition-all ${
+                                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all ${
                                       isCompleted
-                                        ? "border-emerald-500 bg-emerald-500 text-white shadow-sm"
+                                        ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.45)]"
                                         : isFrozen
                                           ? "border-sky-500/60 bg-sky-500/15 text-sky-500 dark:text-sky-300"
-                                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 text-transparent hover:border-accent"
+                                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 text-transparent hover:border-accent hover:bg-accent/10"
                                     } disabled:opacity-50`}
                                   >
                                     {isCompleted ? (

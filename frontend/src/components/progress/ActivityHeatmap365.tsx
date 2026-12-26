@@ -222,8 +222,8 @@ export function ActivityHeatmap365({
                 y={y}
                 width={CELL_SIZE}
                 height={CELL_SIZE}
-                rx={2.5}
-                ry={2.5}
+                rx={3.2}
+                ry={3.2}
                 fill={fill}
                 stroke={stroke}
                 strokeWidth={strokeWidth}
