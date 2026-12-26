@@ -1,6 +1,9 @@
 import type {
   AnalyticsRange,
   AnalyticsResponseByRange,
+  BackupImportResult,
+  BackupSnapshot,
+  BackupValidationResult,
   Book,
   BookCreate,
   BookFilters,
@@ -43,6 +46,9 @@ import type {
   TaskCreate,
   TaskFilters,
   TaskUpdate,
+  TemplateApplyPayload,
+  TemplateApplyResult,
+  TemplatesListResponse,
   ThemeMode,
   Want,
   WantCreate,
@@ -74,6 +80,32 @@ export class ApiError extends Error {
   }
 }
 
+async function parseJsonSafely(res: Response): Promise<unknown> {
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    return null;
+  }
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function buildApiError(status: number, data: unknown): ApiError {
+  const errorRecord =
+    typeof data === "object" && data !== null
+      ? (data as { error?: unknown; message?: unknown })
+      : {};
+  const message =
+    typeof errorRecord.message === "string" && errorRecord.message.trim()
+      ? errorRecord.message
+      : `Request failed with status ${status}`;
+  const code =
+    typeof errorRecord.error === "string" ? errorRecord.error : undefined;
+  return new ApiError(status, message, code);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type")) {
@@ -91,28 +123,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0, `Unable to reach SOURAI local API (${detail}).`);
   }
 
-  let data: unknown = null;
-  const contentType = res.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
-    }
-  }
+  const data = await parseJsonSafely(res);
 
   if (!res.ok) {
-    const errorRecord =
-      typeof data === "object" && data !== null
-        ? (data as { error?: unknown; message?: unknown })
-        : {};
-    const message =
-      typeof errorRecord.message === "string" && errorRecord.message.trim()
-        ? errorRecord.message
-        : `Request failed with status ${res.status}`;
-    const code =
-      typeof errorRecord.error === "string" ? errorRecord.error : undefined;
-    throw new ApiError(res.status, message, code);
+    throw buildApiError(res.status, data);
   }
 
   return data as T;
@@ -612,6 +626,129 @@ export const api = {
     return request<AnalyticsResponseByRange[R]>(
       `/api/analytics?${params.toString()}`
     );
+  },
+
+  async exportBackup(): Promise<{ snapshot: BackupSnapshot; filename: string }> {
+    let res: Response;
+    try {
+      res = await fetch("/api/backup/export", { method: "GET" });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Network error";
+      throw new ApiError(0, `Unable to reach SOURAI local API (${detail}).`);
+    }
+
+    const data = await parseJsonSafely(res);
+
+    if (!res.ok) {
+      throw buildApiError(res.status, data);
+    }
+
+    if (data === null || typeof data !== "object") {
+      throw new ApiError(
+        res.status,
+        "Backup export returned an unexpected non-JSON response."
+      );
+    }
+
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const extracted = match?.[1]?.trim();
+    const filename = extracted || `sourai-backup-${getLocalDateIso()}.json`;
+
+    return {
+      snapshot: data as BackupSnapshot,
+      filename,
+    };
+  },
+
+  async validateBackup(payload: unknown): Promise<BackupValidationResult> {
+    let res: Response;
+    try {
+      res = await fetch("/api/backup/import?dry_run=1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Network error";
+      throw new ApiError(0, `Unable to reach SOURAI local API (${detail}).`);
+    }
+
+    const data = await parseJsonSafely(res);
+
+    if (res.status === 400) {
+      const record =
+        typeof data === "object" && data !== null
+          ? (data as {
+              message?: unknown;
+              errors?: unknown;
+              warnings?: unknown;
+            })
+          : {};
+      const message =
+        typeof record.message === "string" && record.message.trim()
+          ? record.message
+          : undefined;
+      const parsedErrors = Array.isArray(record.errors)
+        ? record.errors.filter(
+            (item): item is string => typeof item === "string"
+          )
+        : [];
+      const parsedWarnings = Array.isArray(record.warnings)
+        ? record.warnings.filter(
+            (item): item is string => typeof item === "string"
+          )
+        : [];
+      return {
+        valid: false,
+        dry_run: true,
+        warnings: parsedWarnings,
+        errors:
+          parsedErrors.length > 0
+            ? parsedErrors
+            : [message ?? "Invalid backup file."],
+        message,
+      };
+    }
+
+    if (!res.ok) {
+      throw buildApiError(res.status, data);
+    }
+
+    if (data === null || typeof data !== "object") {
+      throw new ApiError(
+        res.status,
+        "Backup validation returned an unexpected non-JSON response."
+      );
+    }
+
+    return data as BackupValidationResult;
+  },
+
+  importBackup(payload: unknown): Promise<BackupImportResult> {
+    return request<BackupImportResult>("/api/backup/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getTemplates(
+    date: string = getLocalDateIso()
+  ): Promise<TemplatesListResponse> {
+    const params = new URLSearchParams({ date });
+    return request<TemplatesListResponse>(
+      `/api/templates?${params.toString()}`
+    );
+  },
+
+  applyTemplates(payload: TemplateApplyPayload): Promise<TemplateApplyResult> {
+    return request<TemplateApplyResult>("/api/templates/apply", {
+      method: "POST",
+      body: JSON.stringify({
+        ...payload,
+        date: payload.date ?? getLocalDateIso(),
+      }),
+    });
   },
 };
 
