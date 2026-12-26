@@ -45,6 +45,9 @@ export interface HabitsViewProps {
   onCreateHabit: (payload: HabitCreate) => Promise<void>;
   onUpdateHabit: (id: number, patch: HabitUpdate) => Promise<void>;
   onDeleteHabit: (id: number) => Promise<void>;
+  onApplyGroomingTemplate?: () => Promise<void>;
+  onBrowseTemplates?: () => void;
+  applyingTemplates?: boolean;
 }
 
 interface TimeOfDayMeta {
@@ -395,6 +398,9 @@ export function HabitsView({
   onCreateHabit,
   onUpdateHabit,
   onDeleteHabit,
+  onApplyGroomingTemplate,
+  onBrowseTemplates,
+  applyingTemplates = false,
 }: HabitsViewProps) {
   const todayIso = getLocalDateIso();
   const yesterdayIso = shiftIsoDate(todayIso, -1);
@@ -601,6 +607,20 @@ export function HabitsView({
       setActionError(extractErrorMessage(err, "Failed to log habit update."));
     } finally {
       setBusyHabitKey(null);
+    }
+  };
+
+  const handleApplyGroomingTemplate = async () => {
+    if (!onApplyGroomingTemplate) {
+      return;
+    }
+    setActionError(null);
+    try {
+      await onApplyGroomingTemplate();
+    } catch (err) {
+      setActionError(
+        extractErrorMessage(err, "Failed to load starter grooming pack.")
+      );
     }
   };
 
@@ -880,10 +900,29 @@ export function HabitsView({
             your progress.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {onApplyGroomingTemplate && (
+              <button
+                type="button"
+                onClick={handleApplyGroomingTemplate}
+                disabled={applyingTemplates}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity disabled:opacity-60"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {applyingTemplates
+                    ? "Loading..."
+                    : "Load Starter Grooming Pack (6)"}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openCreateForGroup("morning")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                onApplyGroomingTemplate
+                  ? "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 text-slate-700 dark:text-slate-200 hover:border-accent/40"
+                  : "bg-accent text-white shadow-sm hover:opacity-90 transition-opacity"
+              }`}
             >
               <Plus className="h-4 w-4" />
               <span>Add Morning Routine</span>
@@ -897,6 +936,17 @@ export function HabitsView({
               <span>Add Evening Routine</span>
             </button>
           </div>
+          {onBrowseTemplates && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onBrowseTemplates}
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                Browse Templates
+              </button>
+            </div>
+          )}
         </section>
       ) : null}
 

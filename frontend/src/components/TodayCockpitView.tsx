@@ -1,9 +1,11 @@
-import type React from "react";
+import React, { useState } from "react";
 import {
   BatteryCharging,
   Briefcase,
   CheckCircle2,
   HeartHandshake,
+  Sparkles,
+  X,
   Zap,
 } from "lucide-react";
 import type { FocusTimerController } from "../hooks/useFocusTimer";
@@ -35,6 +37,10 @@ export interface TodayCockpitViewProps {
   busyHabitId: number | null;
   savingCheckin: boolean;
   checkinSectionRef?: React.RefObject<HTMLDivElement>;
+  quickAddInputRef?: React.RefObject<HTMLInputElement>;
+  onApplyStarterPack?: (packIds?: string[]) => Promise<void>;
+  onBrowseTemplates?: () => void;
+  applyingTemplates?: boolean;
   onCreateTask: (payload: TaskCreate) => Promise<void>;
   onUpdateTask: (id: number, patch: TaskUpdate) => Promise<void>;
   onToggleTask: (id: number) => Promise<void>;
@@ -66,6 +72,10 @@ export function TodayCockpitView({
   busyHabitId,
   savingCheckin,
   checkinSectionRef,
+  quickAddInputRef,
+  onApplyStarterPack,
+  onBrowseTemplates,
+  applyingTemplates = false,
   onCreateTask,
   onUpdateTask,
   onToggleTask,
@@ -77,6 +87,9 @@ export function TodayCockpitView({
   onDeleteSession,
   onNavigateSettings,
 }: TodayCockpitViewProps) {
+  const [dismissedStarterBanner, setDismissedStarterBanner] = useState(false);
+  const [starterError, setStarterError] = useState<string | null>(null);
+
   if (loading && !cockpit) {
     return (
       <div
@@ -155,6 +168,29 @@ export function TodayCockpitView({
 
   const scorePct = clampPct(score.score_pct);
   const officePct = clampPct(officeSummary.progress_pct);
+
+  const handleLoadGroomingStarter = async () => {
+    if (!onApplyStarterPack) {
+      return;
+    }
+    setStarterError(null);
+    try {
+      await onApplyStarterPack(["grooming_daily"]);
+    } catch (err) {
+      setStarterError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load starter grooming pack."
+      );
+    }
+  };
+
+  const showStarterBanner =
+    !loading &&
+    !dismissedStarterBanner &&
+    tasks.length === 0 &&
+    habits.length === 0 &&
+    Boolean(onApplyStarterPack || onBrowseTemplates);
 
   const handleJumpToCheckin = () => {
     checkinSectionRef?.current?.scrollIntoView({
@@ -332,6 +368,73 @@ export function TodayCockpitView({
         </article>
       </section>
 
+      {showStarterBanner && (
+        <section
+          aria-label="Optional starter templates"
+          className="rounded-2xl border border-dashed border-accent/40 bg-accent/5 p-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <span
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"
+              aria-hidden="true"
+            >
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Fresh SOURAI workspace — optional starter packs ready
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Populate Morning/Evening self-grooming routines, Office 50-10
+                sprint tasks, or a reading starter pack—or keep your blank
+                slate.
+              </p>
+              {starterError && (
+                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {starterError}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onApplyStarterPack && (
+              <button
+                type="button"
+                onClick={handleLoadGroomingStarter}
+                disabled={applyingTemplates}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity disabled:opacity-60"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {applyingTemplates
+                    ? "Loading..."
+                    : "Load Self-Grooming Routine"}
+                </span>
+              </button>
+            )}
+            {onBrowseTemplates && (
+              <button
+                type="button"
+                onClick={onBrowseTemplates}
+                className="inline-flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-surface-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-accent/40 hover:text-accent transition-colors"
+              >
+                Browse All Templates
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDismissedStarterBanner(true)}
+              aria-label="Dismiss starter packs banner"
+              title="Dismiss"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-surface-800 transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Responsive 2-Column F-Pattern Execution Grid */}
       <div className="grid gap-5 lg:grid-cols-12 items-start">
         {/* Left/Primary Column: Focus Timer + To-Dos */}
@@ -356,6 +459,7 @@ export function TodayCockpitView({
             activeTimerTaskId={
               timer.status !== "idle" ? timer.linkedTaskId : null
             }
+            quickAddInputRef={quickAddInputRef}
             onCreateTask={onCreateTask}
             onUpdateTask={onUpdateTask}
             onToggleTask={onToggleTask}

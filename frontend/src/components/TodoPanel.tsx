@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type RefObject } from "react";
 import {
   AlertCircle,
   Calendar,
@@ -34,6 +34,7 @@ export interface TodoPanelProps {
   goals: GoalSummary[];
   todayDate: string;
   activeTimerTaskId: number | null;
+  quickAddInputRef?: RefObject<HTMLInputElement>;
   onCreateTask: (payload: TaskCreate) => Promise<void>;
   onUpdateTask: (id: number, patch: TaskUpdate) => Promise<void>;
   onToggleTask: (id: number) => Promise<void>;
@@ -201,6 +202,7 @@ export function TodoPanel({
   goals,
   todayDate,
   activeTimerTaskId,
+  quickAddInputRef,
   onCreateTask,
   onUpdateTask,
   onToggleTask,
@@ -506,6 +508,7 @@ export function TodoPanel({
       >
         <div className="flex flex-col sm:flex-row gap-2">
           <input
+            ref={quickAddInputRef}
             type="text"
             value={draft.title}
             onChange={(e) =>
