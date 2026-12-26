@@ -998,7 +998,11 @@ export function SettingsView({
                 health?.status === "ok" ? "bg-emerald-500" : "bg-amber-500"
               }`}
             />
-            {health?.status === "ok" ? "SQLite Online" : "Offline"}
+            {health?.status === "ok"
+              ? health.db_path === "Browser IndexedDB"
+                ? "Browser Storage Online"
+                : "SQLite Online"
+              : "Offline"}
           </span>
         </div>
 
@@ -1006,7 +1010,9 @@ export function SettingsView({
           <dl className="grid gap-3 sm:grid-cols-3 text-xs">
             <div className="rounded-xl bg-slate-50 dark:bg-surface-850 p-3.5 sm:col-span-2">
               <dt className="text-slate-500 dark:text-slate-400">
-                SQLite Database Path
+                {health.db_path === "Browser IndexedDB"
+                  ? "Local Storage Engine"
+                  : "SQLite Database Path"}
               </dt>
               <dd className="mt-1 font-mono text-[11px] text-slate-900 dark:text-slate-100 break-all">
                 {health.db_path}

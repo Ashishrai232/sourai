@@ -57,27 +57,56 @@ import type {
   WantUpdate,
 } from "../types/sourai";
 
+import { ApiError } from "./apiError";
+import { browserApi } from "./browserStore";
+
+export { ApiError } from "./apiError";
+
 const DEFAULT_ACCENT_HEX = "#6366f1";
 const DEFAULT_ACCENT_RGB = "99 102 241";
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+const IS_STATIC_BUILD = import.meta.env.VITE_STATIC_MODE === "1";
+let backendProbePromise: Promise<boolean> | null = null;
+let lastProbeUsedBrowser = IS_STATIC_BUILD;
+
+async function probeUseBrowserBackend(): Promise<boolean> {
+  if (IS_STATIC_BUILD) {
+    lastProbeUsedBrowser = true;
+    return true;
+  }
+  try {
+    const res = await fetch("/api/health", { cache: "no-store" });
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!res.ok || !contentType.includes("application/json")) {
+      lastProbeUsedBrowser = true;
+      return true;
+    }
+    const data = (await res.json()) as { status?: unknown };
+    const useBrowser = data?.status !== "ok";
+    lastProbeUsedBrowser = useBrowser;
+    return useBrowser;
+  } catch {
+    lastProbeUsedBrowser = true;
+    return true;
+  }
+}
+
+async function shouldUseBrowserBackend(): Promise<boolean> {
+  if (IS_STATIC_BUILD) {
+    return true;
+  }
+  if (!backendProbePromise) {
+    backendProbePromise = probeUseBrowserBackend();
+  }
+  return backendProbePromise;
+}
 
 export function getLocalDateIso(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-export class ApiError extends Error {
-  status: number;
-  code?: string;
-
-  constructor(status: number, message: string, code?: string) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.code = code;
-  }
 }
 
 async function parseJsonSafely(res: Response): Promise<unknown> {
@@ -132,7 +161,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export const api = {
+const remoteApi = {
   getHealth(): Promise<HealthStatus> {
     return request<HealthStatus>("/api/health");
   },
@@ -751,6 +780,30 @@ export const api = {
     });
   },
 };
+
+type ApiClient = typeof remoteApi;
+
+const _typeCheckBrowserApi: ApiClient = browserApi;
+void _typeCheckBrowserApi;
+
+export const api: ApiClient = new Proxy(remoteApi, {
+  get(target, prop, receiver) {
+    if (typeof prop !== "string") {
+      return Reflect.get(target, prop, receiver);
+    }
+    const key = prop as keyof ApiClient;
+    return async (...args: unknown[]) => {
+      if (key === "getHealth" && lastProbeUsedBrowser && !IS_STATIC_BUILD) {
+        backendProbePromise = null;
+      }
+      const useBrowser = await shouldUseBrowserBackend();
+      const impl = (useBrowser ? browserApi[key] : target[key]) as (
+        ...innerArgs: unknown[]
+      ) => unknown;
+      return impl.apply(useBrowser ? browserApi : target, args);
+    };
+  },
+});
 
 export function normalizeHexColor(hex: string): string {
   const trimmed = hex.trim();

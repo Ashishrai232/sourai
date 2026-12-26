@@ -80,6 +80,7 @@ export interface AppShellProps {
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   isConnected: boolean;
+  storageLabel?: string;
   officeTargetHours?: number;
   officeWorkMinutes?: number;
   officeBreakMinutes?: number;
@@ -120,6 +121,7 @@ export function AppShell({
   sidebarCollapsed,
   onToggleSidebar,
   isConnected,
+  storageLabel,
   officeTargetHours = 5,
   officeWorkMinutes = 50,
   officeBreakMinutes = 10,
@@ -231,7 +233,7 @@ export function AppShell({
           <div
             title={
               isConnected
-                ? `Local SQLite Connected (${theme} mode)`
+                ? `${storageLabel ?? "Local SQLite Connected"} (${theme} mode)`
                 : `Local SQLite Offline (${theme} mode)`
             }
             className={`flex items-center rounded-xl px-2.5 py-2 bg-slate-100/80 dark:bg-surface-850/80 border border-slate-200/80 dark:border-white/[0.06] ${
@@ -249,7 +251,9 @@ export function AppShell({
               />
               {!sidebarCollapsed && (
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
-                  {isConnected ? "SQLite Connected" : "Local Offline"}
+                  {isConnected
+                    ? (storageLabel ?? "SQLite Connected")
+                    : "Local Offline"}
                 </span>
               )}
             </div>

@@ -1226,6 +1226,11 @@ export function App() {
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={() => void handleToggleSidebar()}
         isConnected={isConnected}
+        storageLabel={
+          health?.db_path === "Browser IndexedDB"
+            ? "Browser Storage"
+            : undefined
+        }
         officeTargetHours={settings?.office_target_hours ?? 5}
         officeWorkMinutes={settings?.office_work_minutes ?? 50}
         officeBreakMinutes={settings?.office_break_minutes ?? 10}
