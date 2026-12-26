@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import signal
@@ -21,6 +22,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from backend.backup import CORE_TABLES  # noqa: E402
 from backend.config import get_db_path  # noqa: E402
 from backend.db import init_db  # noqa: E402
 
@@ -57,20 +59,36 @@ def http_get_text(url: str) -> tuple[int, str]:
         return resp.status, resp.read().decode("utf-8")
 
 
-def http_json(
+def http_json_allow_error(
     method: str, url: str, payload: dict[str, Any] | None = None
-) -> tuple[int, dict[str, Any]]:
-    """Send an HTTP JSON request and return (status_code, parsed_json)."""
+) -> tuple[int, dict[str, Any], Any]:
+    """Send an HTTP JSON request and return (status_code, parsed_json, headers)."""
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=3.0) as resp:
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
             body = resp.read().decode("utf-8")
-            return resp.status, json.loads(body)
+            return resp.status, json.loads(body), resp.headers
     except urllib.error.HTTPError as err:
         body = err.read().decode("utf-8")
-        raise AssertionError(f"{method} {url} returned HTTP {err.code}: {body}") from err
+        try:
+            parsed = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise AssertionError(
+                f"{method} {url} returned non-JSON HTTP {err.code}: {body}"
+            ) from exc
+        return err.code, parsed, err.headers
+
+
+def http_json(
+    method: str, url: str, payload: dict[str, Any] | None = None
+) -> tuple[int, dict[str, Any]]:
+    """Send an HTTP JSON request and return (status_code, parsed_json)."""
+    status, body, _ = http_json_allow_error(method, url, payload)
+    if status >= 400:
+        raise AssertionError(f"{method} {url} returned HTTP {status}: {json.dumps(body)}")
+    return status, body
 
 
 def wait_for_stack_ready(proc: subprocess.Popen[str], ui_base: str) -> None:
@@ -240,6 +258,223 @@ def verify_phase4_analytics(ui_base: str, today_str: str) -> dict[str, Any]:
     }
 
 
+def verify_phase5_templates(templates_db: Path, today_str: str) -> None:
+    """Verify Phase 5 starter templates zero-state suggestions, apply, and idempotency."""
+    with running_stack(templates_db) as ui_base:
+        tpl_status, tpl_body = http_json(
+            "GET", f"{ui_base}/api/templates?date={today_str}"
+        )
+        assert tpl_status == 200
+        assert tpl_body["total_packs"] == 3
+        assert len(tpl_body["packs"]) == 3
+        assert tpl_body["applied_packs"] == 0
+        assert all(pack["is_applied"] is False for pack in tpl_body["packs"])
+
+        _, today_sugs_pre = http_json(
+            "GET", f"{ui_base}/api/suggestions?section=today&date={today_str}"
+        )
+        assert any(
+            item["id"] == "today-starter-templates"
+            for item in today_sugs_pre["suggestions"]
+        ), f"Expected today-starter-templates on empty DB, got {today_sugs_pre}"
+
+        _, habits_sugs_pre = http_json(
+            "GET", f"{ui_base}/api/suggestions?section=habits&date={today_str}"
+        )
+        assert any(
+            item["id"] == "habits-starter-templates"
+            for item in habits_sugs_pre["suggestions"]
+        ), f"Expected habits-starter-templates on empty DB, got {habits_sugs_pre}"
+
+        _, settings_sugs_pre = http_json(
+            "GET", f"{ui_base}/api/suggestions?section=settings&date={today_str}"
+        )
+        settings_pre_ids = {item["id"] for item in settings_sugs_pre["suggestions"]}
+        assert {
+            "settings-json-backup",
+            "settings-starter-templates",
+        }.issubset(settings_pre_ids), (
+            f"Expected settings template/backup suggestions, got {settings_sugs_pre}"
+        )
+
+        # Apply grooming_daily once -> 6 habits created, 0 skipped
+        apply1_status, apply1 = http_json(
+            "POST",
+            f"{ui_base}/api/templates/apply",
+            {"pack_id": "grooming_daily", "date": today_str},
+        )
+        assert apply1_status == 200
+        assert apply1["created_total"] == 6
+        assert apply1["skipped_total"] == 0
+        assert apply1["created"]["habits"] == 6
+
+        # Re-apply grooming_daily -> idempotent 0 created, 6 skipped
+        apply2_status, apply2 = http_json(
+            "POST",
+            f"{ui_base}/api/templates/apply",
+            {"pack_id": "grooming_daily", "date": today_str},
+        )
+        assert apply2_status == 200
+        assert apply2["created_total"] == 0
+        assert apply2["skipped_total"] == 6
+        assert apply2["skipped"]["habits"] == 6
+
+        # Apply all remaining packs -> 2 remaining packs installed, 6 grooming habits skipped
+        apply_all_status, apply_all = http_json(
+            "POST",
+            f"{ui_base}/api/templates/apply",
+            {"apply_all": True, "date": today_str},
+        )
+        assert apply_all_status == 200
+        assert apply_all["created_total"] > 0
+        assert apply_all["skipped_total"] == 6
+        assert apply_all["skipped"]["habits"] == 6
+        assert len(apply_all["packs"]) == 3
+        assert all(pack["is_applied"] is True for pack in apply_all["packs"])
+
+        _, tpl_after = http_json("GET", f"{ui_base}/api/templates?date={today_str}")
+        assert tpl_after["total_packs"] == 3
+        assert tpl_after["applied_packs"] == 3
+        assert all(pack["is_applied"] is True for pack in tpl_after["packs"])
+
+        _, today_sugs_post = http_json(
+            "GET", f"{ui_base}/api/suggestions?section=today&date={today_str}"
+        )
+        assert not any(
+            item["id"] == "today-starter-templates"
+            for item in today_sugs_post["suggestions"]
+        ), f"Expected today-starter-templates gone after apply, got {today_sugs_post}"
+
+        _, habits_sugs_post = http_json(
+            "GET", f"{ui_base}/api/suggestions?section=habits&date={today_str}"
+        )
+        assert not any(
+            item["id"] == "habits-starter-templates"
+            for item in habits_sugs_post["suggestions"]
+        ), f"Expected habits-starter-templates gone after apply, got {habits_sugs_post}"
+
+        _, settings_sugs_post = http_json(
+            "GET", f"{ui_base}/api/suggestions?section=settings&date={today_str}"
+        )
+        settings_post_ids = {item["id"] for item in settings_sugs_post["suggestions"]}
+        assert "settings-json-backup" in settings_post_ids
+        assert "settings-starter-templates" not in settings_post_ids
+
+        print(
+            "[PASS] Phase 5 Templates: zero-state suggestions, apply, idempotent re-apply, and apply_all verified."
+        )
+
+    print("[PASS] Phase 5 Templates teardown: API & UI ports closed cleanly.")
+
+
+def verify_phase5_backup_export_and_mutate(
+    ui_base: str,
+    today_str: str,
+    session2_analytics: dict[str, Any],
+) -> dict[str, Any]:
+    """Verify backup export, dry-run, malformed rollback, and full restore on e2e DB."""
+    exp_status, original_snapshot, exp_headers = http_json_allow_error(
+        "GET", f"{ui_base}/api/backup/export"
+    )
+    assert exp_status == 200
+    disposition = exp_headers.get("Content-Disposition") or ""
+    assert 'attachment; filename="sourai-backup-' in disposition, (
+        f"Unexpected Content-Disposition header: {disposition!r}"
+    )
+    expose = exp_headers.get("Access-Control-Expose-Headers") or ""
+    assert "Content-Disposition" in expose, (
+        f"Expected Content-Disposition in Access-Control-Expose-Headers, got {expose!r}"
+    )
+    assert original_snapshot["app"] == "SOURAI"
+    assert original_snapshot["schema_version"] == 4
+    assert set(original_snapshot["data"].keys()) == set(CORE_TABLES)
+    assert len(CORE_TABLES) == 12
+    for table in CORE_TABLES:
+        assert original_snapshot["counts"][table] == len(original_snapshot["data"][table])
+
+    # Dry-run preview against valid snapshot
+    dry_status, dry_body, _ = http_json_allow_error(
+        "POST", f"{ui_base}/api/backup/import?dry_run=1", original_snapshot
+    )
+    assert dry_status == 200
+    assert dry_body["valid"] is True
+    assert dry_body["dry_run"] is True
+    assert dry_body["counts"] == original_snapshot["counts"]
+
+    # Destructive mutations to prove restore completely replaces state
+    http_json(
+        "PATCH",
+        f"{ui_base}/api/settings",
+        {"theme": "dark", "accent_color": "#f43f5e"},
+    )
+    _, junk_res = http_json(
+        "POST",
+        f"{ui_base}/api/tasks",
+        {"title": "SHOULD BE WIPED BY RESTORE", "priority": "low"},
+    )
+    junk_task_id = junk_res["task"]["id"]
+
+    _, habits_before = http_json("GET", f"{ui_base}/api/habits?date={today_str}")
+    assert len(habits_before["habits"]) >= 1
+    deleted_habit_id = habits_before["habits"][0]["id"]
+    http_json("DELETE", f"{ui_base}/api/habits/{deleted_habit_id}")
+
+    mut_status, mutated_snapshot, _ = http_json_allow_error(
+        "GET", f"{ui_base}/api/backup/export"
+    )
+    assert mut_status == 200
+    assert mutated_snapshot["data"]["settings"][0]["theme"] == "dark"
+    assert mutated_snapshot["data"]["settings"][0]["accent_color"] == "#f43f5e"
+    assert any(
+        row["id"] == junk_task_id and row["title"] == "SHOULD BE WIPED BY RESTORE"
+        for row in mutated_snapshot["data"]["tasks"]
+    )
+    assert all(
+        row["id"] != deleted_habit_id for row in mutated_snapshot["data"]["habits"]
+    )
+    assert mutated_snapshot["data"] != original_snapshot["data"]
+
+    # Malformed import must return 400 and leave DB completely untouched
+    bad_snapshot = copy.deepcopy(original_snapshot)
+    bad_snapshot["data"]["settings"][0]["theme"] = "neon"
+    assert len(bad_snapshot["data"]["tasks"]) >= 1
+    bad_snapshot["data"]["tasks"][0]["pillar_id"] = 9999
+
+    bad_status, bad_body, _ = http_json_allow_error(
+        "POST", f"{ui_base}/api/backup/import", bad_snapshot
+    )
+    assert bad_status == 400, f"Expected HTTP 400 for malformed backup, got {bad_status}"
+    assert bad_body["valid"] is False
+    assert isinstance(bad_body.get("errors"), list) and len(bad_body["errors"]) >= 2
+
+    after_bad_status, after_bad_snapshot, _ = http_json_allow_error(
+        "GET", f"{ui_base}/api/backup/export"
+    )
+    assert after_bad_status == 200
+    assert after_bad_snapshot["counts"] == mutated_snapshot["counts"]
+    assert json.dumps(after_bad_snapshot["data"], sort_keys=True) == json.dumps(
+        mutated_snapshot["data"], sort_keys=True
+    ), "Malformed backup import modified database state!"
+
+    # Restore original pre-mutation snapshot atomically
+    res_status, res_body, _ = http_json_allow_error(
+        "POST", f"{ui_base}/api/backup/import", original_snapshot
+    )
+    assert res_status == 200
+    assert res_body["valid"] is True
+    assert res_body["dry_run"] is False
+    assert res_body["restored"] is True
+    assert res_body["counts"] == original_snapshot["counts"]
+
+    print(
+        "[PASS] Phase 5 Backup: export headers, dry-run preview, destructive mutate, malformed 400 rollback, and full restore verified."
+    )
+    return {
+        "snapshot": original_snapshot,
+        "session2_analytics": session2_analytics,
+    }
+
+
 def main() -> None:
     verify_default_db_ready()
 
@@ -255,6 +490,7 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="sourai_e2e_") as tmpdir:
         e2e_db = Path(tmpdir) / "e2e.db"
+        templates_db = Path(tmpdir) / "templates.db"
 
         # Session 1: boot stack, verify Phase 1-4 round-trips via Vite /api proxy
         with running_stack(e2e_db) as ui_base:
@@ -785,7 +1021,54 @@ def main() -> None:
                 "[PASS] Session 2: Settings, Pillars, Sprints, Habits/Freezes, Office 50-10, Check-ins, Goals, Bookshelf, Wants, and Phase 4 Analytics persisted identically across restart."
             )
 
+            backup_bundle = verify_phase5_backup_export_and_mutate(
+                ui_base, today_str, session2_analytics
+            )
+
         print("[PASS] Session 2 teardown: API & UI ports closed cleanly.")
+
+        # Session 3: restart against same e2e.db and assert full backup restore parity
+        with running_stack(e2e_db) as ui_base:
+            s3_health_status, s3_health = http_json("GET", f"{ui_base}/api/health")
+            assert s3_health_status == 200
+            assert s3_health["schema_version"] == 4
+
+            s3_exp_status, s3_snapshot, _ = http_json_allow_error(
+                "GET", f"{ui_base}/api/backup/export"
+            )
+            assert s3_exp_status == 200
+            original_snapshot = backup_bundle["snapshot"]
+            assert s3_snapshot["app"] == "SOURAI"
+            assert s3_snapshot["schema_version"] == 4
+            assert set(s3_snapshot["data"].keys()) == set(CORE_TABLES)
+            assert s3_snapshot["counts"] == original_snapshot["counts"], (
+                f"Backup counts changed after restore+restart: "
+                f"{s3_snapshot['counts']} != {original_snapshot['counts']}"
+            )
+            assert json.dumps(s3_snapshot["data"], sort_keys=True) == json.dumps(
+                original_snapshot["data"], sort_keys=True
+            ), "Restored backup data drifted across Session 3 restart."
+
+            session3_analytics = verify_phase4_analytics(ui_base, today_str)
+            expected_analytics = backup_bundle["session2_analytics"]
+            for horizon in (
+                "daily",
+                "weekly",
+                "monthly",
+                "yearly",
+                "progress_suggestions",
+            ):
+                assert session3_analytics[horizon] == expected_analytics[horizon], (
+                    f"Phase 4 {horizon} analytics changed after restore+restart."
+                )
+
+            print(
+                "[PASS] Session 3: Restored backup matched all 12 tables and all 4 analytics horizons across restart."
+            )
+
+        print("[PASS] Session 3 teardown: API & UI ports closed cleanly.")
+
+        verify_phase5_templates(templates_db, today_str)
 
     print("[PASS] Full-stack SOURAI verification succeeded.")
 
