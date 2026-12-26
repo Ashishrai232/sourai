@@ -86,6 +86,7 @@ export interface AppShellProps {
   officeCompletedCycles?: number;
   officeProgressPct?: number;
   onClickOfficeBadge?: () => void;
+  onOpenShortcuts?: () => void;
   children: React.ReactNode;
 }
 
@@ -125,6 +126,7 @@ export function AppShell({
   officeCompletedCycles,
   officeProgressPct,
   onClickOfficeBadge,
+  onOpenShortcuts,
   children,
 }: AppShellProps) {
   const currentMeta =
@@ -176,7 +178,7 @@ export function AppShell({
 
         {/* 7 Section Nav Items */}
         <nav className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto">
-          {NAV_SECTIONS.map((section) => {
+          {NAV_SECTIONS.map((section, index) => {
             const Icon = section.icon;
             const isActive = section.id === activeSection;
             return (
@@ -186,6 +188,7 @@ export function AppShell({
                 onClick={() => onSelectSection(section.id)}
                 title={sidebarCollapsed ? section.label : undefined}
                 aria-label={section.label}
+                aria-keyshortcuts={String(index + 1)}
                 aria-current={isActive ? "page" : undefined}
                 className={`w-full flex items-center rounded-xl transition-colors text-sm font-medium ${
                   sidebarCollapsed
@@ -199,7 +202,15 @@ export function AppShell({
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 {!sidebarCollapsed && (
-                  <span className="truncate">{section.label}</span>
+                  <>
+                    <span className="truncate">{section.label}</span>
+                    <span
+                      className="ml-auto text-[10px] font-mono text-slate-400 dark:text-slate-500"
+                      aria-hidden="true"
+                    >
+                      {index + 1}
+                    </span>
+                  </>
                 )}
               </button>
             );
@@ -239,6 +250,15 @@ export function AppShell({
               </span>
             )}
           </div>
+          {!sidebarCollapsed && (
+            <p className="mt-2 px-1 text-center text-[11px] text-slate-400 dark:text-slate-500">
+              Press{" "}
+              <kbd className="rounded border border-slate-300/80 dark:border-slate-700 bg-slate-100 dark:bg-surface-850 px-1 py-0.5 font-mono text-[10px]">
+                ?
+              </kbd>{" "}
+              for shortcuts
+            </p>
+          )}
         </div>
       </aside>
 
@@ -300,6 +320,18 @@ export function AppShell({
                 </span>
               </button>
 
+              {onOpenShortcuts && (
+                <button
+                  type="button"
+                  onClick={onOpenShortcuts}
+                  aria-label="Keyboard shortcuts"
+                  title="Keyboard shortcuts (?)"
+                  className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors text-sm font-semibold font-mono"
+                >
+                  ?
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onToggleTheme}
@@ -337,7 +369,7 @@ export function AppShell({
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-surface-900/95 backdrop-blur"
       >
         <div className="grid grid-cols-7">
-          {NAV_SECTIONS.map((section) => {
+          {NAV_SECTIONS.map((section, index) => {
             const Icon = section.icon;
             const isActive = section.id === activeSection;
             return (
@@ -346,6 +378,7 @@ export function AppShell({
                 type="button"
                 onClick={() => onSelectSection(section.id)}
                 aria-label={section.label}
+                aria-keyshortcuts={String(index + 1)}
                 aria-current={isActive ? "page" : undefined}
                 className={`min-h-[52px] px-0.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   isActive
