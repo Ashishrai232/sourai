@@ -81,7 +81,9 @@ export type SuggestionActionIntent =
   | "open_progress_daily"
   | "open_progress_weekly"
   | "open_progress_monthly"
-  | "open_progress_yearly";
+  | "open_progress_yearly"
+  | "open_backup"
+  | "open_templates";
 
 export interface SuggestionItem {
   id: string;
@@ -1064,4 +1066,101 @@ export interface AnalyticsResponseByRange {
   weekly: WeeklyAnalyticsResponse;
   monthly: MonthlyAnalyticsResponse;
   yearly: YearlyAnalyticsResponse;
+}
+
+export type BackupTableName =
+  | "settings"
+  | "pillars"
+  | "goals"
+  | "milestones"
+  | "tasks"
+  | "habits"
+  | "habit_logs"
+  | "focus_sessions"
+  | "books"
+  | "book_logs"
+  | "wants"
+  | "daily_checkins";
+
+export type BackupTableCounts = Record<BackupTableName, number>;
+
+export interface BackupSnapshot {
+  app: string;
+  schema_version: number;
+  exported_at: string;
+  counts: BackupTableCounts;
+  data: Record<BackupTableName, Array<Record<string, unknown>>>;
+}
+
+export interface BackupValidationResult {
+  valid: boolean;
+  dry_run: boolean;
+  mode?: "replace";
+  schema_version?: number;
+  exported_at?: string | null;
+  counts?: BackupTableCounts;
+  warnings: string[];
+  errors: string[];
+  message?: string;
+}
+
+export interface BackupImportResult {
+  valid: boolean;
+  dry_run: false;
+  restored: boolean;
+  mode: "replace";
+  schema_version: number;
+  current_schema_version: number;
+  exported_at: string | null;
+  counts: BackupTableCounts;
+  total_rows: number;
+  warnings: string[];
+  restored_at: string;
+}
+
+export interface TemplateEntityCounts {
+  habits: number;
+  goals: number;
+  milestones: number;
+  tasks: number;
+  books: number;
+  wants: number;
+}
+
+export interface StarterTemplatePack {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  icon: string;
+  pillar_slug: string;
+  item_counts: TemplateEntityCounts;
+  preview_items: string[];
+  items_total: number;
+  items_existing: number;
+  is_applied: boolean;
+}
+
+export interface TemplatesListResponse {
+  date: string;
+  packs: StarterTemplatePack[];
+  total_packs: number;
+  applied_packs: number;
+}
+
+export interface TemplateApplyPayload {
+  pack_id?: string;
+  pack_ids?: string[];
+  apply_all?: boolean;
+  date?: string;
+}
+
+export interface TemplateApplyResult {
+  date: string;
+  applied_pack_ids: string[];
+  created: TemplateEntityCounts;
+  skipped: TemplateEntityCounts;
+  created_total: number;
+  skipped_total: number;
+  packs: StarterTemplatePack[];
 }
