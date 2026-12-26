@@ -8,6 +8,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import type { AmbientSoundController } from "../hooks/useAmbientSound";
 import type { FocusTimerController } from "../hooks/useFocusTimer";
 import type {
   CockpitData,
@@ -34,6 +35,7 @@ export interface TodayCockpitViewProps {
   settings: Settings | null;
   recentCheckins: DailyCheckin[];
   timer: FocusTimerController;
+  sound?: AmbientSoundController;
   busyHabitId: number | null;
   savingCheckin: boolean;
   checkinSectionRef?: React.RefObject<HTMLDivElement>;
@@ -51,6 +53,7 @@ export interface TodayCockpitViewProps {
   onToggleBrowserNotifications: (enabled: boolean) => Promise<void>;
   onDeleteSession?: (sessionId: number) => Promise<void>;
   onNavigateSettings: () => void;
+  onExpandFocus?: () => void;
 }
 
 function clampPct(value: number): number {
@@ -127,6 +130,7 @@ export function TodayCockpitView({
   settings,
   recentCheckins,
   timer,
+  sound,
   busyHabitId,
   savingCheckin,
   checkinSectionRef,
@@ -144,6 +148,7 @@ export function TodayCockpitView({
   onToggleBrowserNotifications,
   onDeleteSession,
   onNavigateSettings,
+  onExpandFocus,
 }: TodayCockpitViewProps) {
   const [dismissedStarterBanner, setDismissedStarterBanner] = useState(false);
   const [starterError, setStarterError] = useState<string | null>(null);
@@ -358,6 +363,7 @@ export function TodayCockpitView({
         <div className="lg:col-span-8 min-w-0">
           <FocusTimerPanel
             timer={timer}
+            sound={sound}
             settings={settings}
             officeSummary={officeSummary}
             tasks={tasks}
@@ -366,6 +372,7 @@ export function TodayCockpitView({
             onToggleBrowserNotifications={onToggleBrowserNotifications}
             onDeleteSession={onDeleteSession}
             onNavigateSettings={onNavigateSettings}
+            onExpandFocus={onExpandFocus}
           />
         </div>
 

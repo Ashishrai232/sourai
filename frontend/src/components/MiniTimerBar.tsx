@@ -1,16 +1,22 @@
-import { ArrowUpRight, Check, Pause, Play, SkipForward } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  Maximize2,
+  Pause,
+  Play,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import type { AmbientSoundController } from "../hooks/useAmbientSound";
 import type { FocusTimerController } from "../hooks/useFocusTimer";
+import { formatMmSs } from "./FocusTimerPanel";
 
 export interface MiniTimerBarProps {
   timer: FocusTimerController;
   onOpenToday: () => void;
-}
-
-function formatMmSs(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  sound?: AmbientSoundController;
+  onExpandFocus?: () => void;
 }
 
 function getPhaseTitle(timer: FocusTimerController): string {
@@ -29,7 +35,12 @@ function getPhaseTitle(timer: FocusTimerController): string {
   return "Stopwatch";
 }
 
-export function MiniTimerBar({ timer, onOpenToday }: MiniTimerBarProps) {
+export function MiniTimerBar({
+  timer,
+  onOpenToday,
+  sound,
+  onExpandFocus,
+}: MiniTimerBarProps) {
   if (timer.status === "idle") {
     return null;
   }
@@ -97,6 +108,35 @@ export function MiniTimerBar({ timer, onOpenToday }: MiniTimerBarProps) {
           <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate min-w-0">
             {activeLabel}
           </span>
+
+          {sound && (sound.isPlaying || (sound.muted && sound.activeCount > 0)) && (
+            <button
+              type="button"
+              onClick={sound.toggleMute}
+              aria-label={
+                sound.muted ? "Unmute ambient sounds" : "Mute ambient sounds"
+              }
+              title={
+                sound.muted
+                  ? "Unmute ambient soundscape"
+                  : `Mute ${sound.activeCount} active ambient sound(s)`
+              }
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors shrink-0 ${
+                sound.isPlaying
+                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                  : "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
+              }`}
+            >
+              {sound.muted ? (
+                <VolumeX className="h-3 w-3" />
+              ) : (
+                <Volume2 className="h-3 w-3" />
+              )}
+              <span>
+                {sound.isPlaying ? `${sound.activeCount} active` : "Muted"}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Right: Quick controls */}
@@ -139,6 +179,19 @@ export function MiniTimerBar({ timer, onOpenToday }: MiniTimerBarProps) {
               {timer.saving ? "Saving..." : isBreak ? "Skip Break" : "Complete"}
             </span>
           </button>
+
+          {onExpandFocus && (
+            <button
+              type="button"
+              onClick={onExpandFocus}
+              aria-label="Expand Focus Mode"
+              title="Open Focus Sanctuary (F)"
+              className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/12 px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors"
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span>Expand</span>
+            </button>
+          )}
 
           <button
             type="button"

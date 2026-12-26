@@ -16,8 +16,10 @@ import { MiniTimerBar } from "./components/MiniTimerBar";
 import { ProgressView } from "./components/progress/ProgressView";
 import { SettingsView } from "./components/SettingsView";
 import { SuggestionBar } from "./components/SuggestionBar";
+import { ExpandedFocusOverlay } from "./components/timer/ExpandedFocusOverlay";
 import { TodayCockpitView } from "./components/TodayCockpitView";
 import { WantsView } from "./components/wants/WantsView";
+import { useAmbientSound } from "./hooks/useAmbientSound";
 import { useFocusTimer } from "./hooks/useFocusTimer";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import type {
@@ -120,6 +122,7 @@ export function App() {
   const [templatesLoading, setTemplatesLoading] = useState<boolean>(false);
   const [applyingTemplates, setApplyingTemplates] = useState<boolean>(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState<boolean>(false);
+  const [focusExpanded, setFocusExpanded] = useState<boolean>(false);
 
   const checkinSectionRef = useRef<HTMLDivElement>(null);
   const quickAddTaskInputRef = useRef<HTMLInputElement>(null);
@@ -476,6 +479,7 @@ export function App() {
     onSessionLogged: handleSessionLogged,
     onError: (message) => setApiError(message),
   });
+  const sound = useAmbientSound();
 
   const handleUpdateSettings = useCallback(
     async (patch: SettingsUpdate) => {
@@ -1099,12 +1103,23 @@ export function App() {
     setShortcutsModalOpen(false);
   }, []);
 
+  const handleToggleExpandFocus = useCallback(() => {
+    setFocusExpanded((prev) => !prev);
+  }, []);
+
+  const handleCloseExpandFocus = useCallback(() => {
+    setFocusExpanded(false);
+  }, []);
+
   useKeyboardShortcuts({
     activeSection,
     isModalOpen: shortcutsModalOpen,
+    isFocusExpanded: focusExpanded,
     onSelectSection: setActiveSection,
     onQuickAddTask: handleQuickAddTask,
     onToggleTimer: handleToggleTimer,
+    onToggleExpandFocus: handleToggleExpandFocus,
+    onCloseExpandFocus: handleCloseExpandFocus,
     onToggleHelp: handleToggleShortcutsHelp,
     onCloseHelp: handleCloseShortcutsHelp,
   });
@@ -1292,7 +1307,9 @@ export function App() {
         {activeSection !== "today" && timer.status !== "idle" && (
           <MiniTimerBar
             timer={timer}
+            sound={sound}
             onOpenToday={() => setActiveSection("today")}
+            onExpandFocus={() => setFocusExpanded(true)}
           />
         )}
 
@@ -1314,6 +1331,7 @@ export function App() {
             settings={settings}
             recentCheckins={recentCheckins}
             timer={timer}
+            sound={sound}
             busyHabitId={busyHabitId}
             savingCheckin={savingCheckin}
             checkinSectionRef={checkinSectionRef}
@@ -1344,6 +1362,7 @@ export function App() {
             onToggleBrowserNotifications={handleToggleBrowserNotifications}
             onDeleteSession={handleDeleteSession}
             onNavigateSettings={() => setActiveSection("settings")}
+            onExpandFocus={() => setFocusExpanded(true)}
           />
         ) : activeSection === "habits" ? (
           <HabitsView
@@ -1453,6 +1472,16 @@ export function App() {
         )}
       </div>
       </AppShell>
+      <ExpandedFocusOverlay
+        isOpen={focusExpanded}
+        onClose={handleCloseExpandFocus}
+        timer={timer}
+        sound={sound}
+        officeSummary={cockpit?.office_summary ?? null}
+        tasks={cockpit?.tasks ?? []}
+        goals={goals}
+        settings={settings}
+      />
       <KeyboardShortcutsModal
         open={shortcutsModalOpen}
         onClose={handleCloseShortcutsHelp}

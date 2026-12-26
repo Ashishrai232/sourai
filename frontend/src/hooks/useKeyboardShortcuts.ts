@@ -44,8 +44,13 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     group: "Daily Actions",
   },
   {
+    keys: ["F"],
+    label: "Toggle Expanded Focus Mode",
+    group: "Daily Actions",
+  },
+  {
     keys: ["Space"],
-    label: "Toggle Focus Timer (when on Today)",
+    label: "Toggle Focus Timer (on Today or Focus Mode)",
     group: "Daily Actions",
   },
   {
@@ -53,7 +58,11 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     label: "Toggle keyboard shortcuts guide",
     group: "General",
   },
-  { keys: ["Esc"], label: "Close open modal / dialog", group: "General" },
+  {
+    keys: ["Esc"],
+    label: "Close open modal / Focus Mode",
+    group: "General",
+  },
 ];
 
 export function isEditableTarget(target: EventTarget | null): boolean {
@@ -86,10 +95,13 @@ export function isInteractiveTarget(target: EventTarget | null): boolean {
 export interface UseKeyboardShortcutsOptions {
   enabled?: boolean;
   isModalOpen: boolean;
+  isFocusExpanded?: boolean;
   activeSection: SectionId;
   onSelectSection: (section: SectionId) => void;
   onQuickAddTask: () => void;
   onToggleTimer: () => void;
+  onToggleExpandFocus?: () => void;
+  onCloseExpandFocus?: () => void;
   onToggleHelp: () => void;
   onCloseHelp: () => void;
 }
@@ -97,10 +109,13 @@ export interface UseKeyboardShortcutsOptions {
 export function useKeyboardShortcuts({
   enabled = true,
   isModalOpen,
+  isFocusExpanded = false,
   activeSection,
   onSelectSection,
   onQuickAddTask,
   onToggleTimer,
+  onToggleExpandFocus,
+  onCloseExpandFocus,
   onToggleHelp,
   onCloseHelp,
 }: UseKeyboardShortcutsOptions): void {
@@ -118,6 +133,11 @@ export function useKeyboardShortcuts({
         if (isModalOpen) {
           event.preventDefault();
           onCloseHelp();
+          return;
+        }
+        if (isFocusExpanded && onCloseExpandFocus) {
+          event.preventDefault();
+          onCloseExpandFocus();
         }
         return;
       }
@@ -136,6 +156,13 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      const lowerKey = event.key.toLowerCase();
+      if (lowerKey === "f" && onToggleExpandFocus) {
+        event.preventDefault();
+        onToggleExpandFocus();
+        return;
+      }
+
       const targetSection = SECTION_BY_KEY[event.key];
       if (targetSection) {
         event.preventDefault();
@@ -143,7 +170,6 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      const lowerKey = event.key.toLowerCase();
       if (lowerKey === "n") {
         event.preventDefault();
         onQuickAddTask();
@@ -158,7 +184,7 @@ export function useKeyboardShortcuts({
 
       if (
         (event.code === "Space" || event.key === " ") &&
-        activeSection === "today" &&
+        (activeSection === "today" || isFocusExpanded) &&
         !isInteractiveTarget(event.target)
       ) {
         event.preventDefault();
@@ -173,10 +199,13 @@ export function useKeyboardShortcuts({
   }, [
     enabled,
     isModalOpen,
+    isFocusExpanded,
     activeSection,
     onSelectSection,
     onQuickAddTask,
     onToggleTimer,
+    onToggleExpandFocus,
+    onCloseExpandFocus,
     onToggleHelp,
     onCloseHelp,
   ]);
