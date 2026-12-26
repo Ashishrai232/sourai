@@ -662,7 +662,164 @@ export function BookshelfView({
       )}
 
       {/* Visual Shelf Grid */}
-      {filteredBooks.length > 0 && (
+      {filteredBooks.length > 0 && shelfTab === "all" && !hasActiveFilters ? (
+        <div className="space-y-6">
+          {filteredBooks.some((b) => b.status === "reading") && (
+            <section className="space-y-3" aria-label="Active Reading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Active Reading
+                </h2>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Quick log updates pace &amp; finish projection
+                </span>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2 items-stretch">
+                {filteredBooks
+                  .filter((b) => b.status === "reading")
+                  .map((book) =>
+                    editingBookId === book.id ? (
+                      <div key={book.id} className="md:col-span-2">
+                        <BookFormPanel
+                          mode="edit"
+                          form={editForm}
+                          pillars={pillars}
+                          submitting={savingEdit}
+                          onChange={setEditForm}
+                          onSubmit={(payload) =>
+                            handleEditSubmit(book.id, payload)
+                          }
+                          onCancel={() => setEditingBookId(null)}
+                        />
+                      </div>
+                    ) : (
+                      <BookCard
+                        key={book.id}
+                        book={book}
+                        isFocused={focusedBookId === book.id}
+                        onDismissFocus={onClearFocusedBook}
+                        onEdit={handleStartEdit}
+                        onUpdateBook={handleCardUpdateBook}
+                        onLogProgress={handleCardLogProgress}
+                        onDeleteBook={handleCardDeleteBook}
+                      />
+                    )
+                  )}
+              </div>
+            </section>
+          )}
+
+          {filteredBooks.some((b) => b.status !== "reading") && (
+            <section
+              className="space-y-3"
+              aria-label="Queued and Recently Finished"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Queued &amp; Recently Finished
+                </h2>
+                <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  {filteredBooks.filter((b) => b.status !== "reading").length}{" "}
+                  books
+                </span>
+              </div>
+              <div className="grid gap-4 md:grid-cols-3 items-start">
+                {filteredBooks
+                  .filter((b) => b.status !== "reading")
+                  .map((book) =>
+                    editingBookId === book.id ? (
+                      <div key={book.id} className="md:col-span-3">
+                        <BookFormPanel
+                          mode="edit"
+                          form={editForm}
+                          pillars={pillars}
+                          submitting={savingEdit}
+                          onChange={setEditForm}
+                          onSubmit={(payload) =>
+                            handleEditSubmit(book.id, payload)
+                          }
+                          onCancel={() => setEditingBookId(null)}
+                        />
+                      </div>
+                    ) : (
+                      <article
+                        key={book.id}
+                        className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 flex items-start gap-3.5 sourai-card transition-all hover:border-slate-300 dark:hover:border-white/[0.14]"
+                      >
+                        <div
+                          className="w-2.5 self-stretch rounded-full shrink-0"
+                          style={{
+                            backgroundColor: book.cover_color || "#10b981",
+                          }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider ${
+                                book.status === "completed"
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : book.status === "paused"
+                                    ? "text-amber-600 dark:text-amber-300"
+                                    : "text-slate-500 dark:text-slate-400"
+                              }`}
+                            >
+                              {book.status === "completed"
+                                ? `Finished${book.completed_date ? ` · ${book.completed_date}` : ""}`
+                                : book.status === "paused"
+                                  ? "Paused"
+                                  : "Queued"}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {book.status === "to_read" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCardUpdateBook(book.id, {
+                                      status: "reading",
+                                    })
+                                  }
+                                  className="text-[11px] font-semibold text-accent hover:underline"
+                                >
+                                  Start
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(book)}
+                                className="text-[11px] text-slate-400 hover:text-accent"
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {book.title}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                            {book.author || "Unknown"} · {book.total_pages} pp
+                          </p>
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 tabular-nums">
+                            {book.rating !== null ? (
+                              <span className="text-amber-500 font-semibold">
+                                ★ {book.rating}.0
+                              </span>
+                            ) : (
+                              <span>
+                                {book.current_page}/{book.total_pages} pp
+                              </span>
+                            )}
+                            <span>{book.progress_pct}%</span>
+                          </div>
+                        </div>
+                      </article>
+                    )
+                  )}
+              </div>
+            </section>
+          )}
+        </div>
+      ) : filteredBooks.length > 0 ? (
         <div className="grid gap-4 md:grid-cols-2">
           {filteredBooks.map((book) => {
             if (editingBookId === book.id) {
@@ -695,7 +852,7 @@ export function BookshelfView({
             );
           })}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

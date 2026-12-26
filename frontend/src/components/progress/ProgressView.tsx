@@ -16,8 +16,10 @@ import { ApiError, api } from "../../api/client";
 import type {
   AnalyticsRange,
   AnalyticsResponse,
+  MonthlyAnalyticsResponse,
   SectionId,
   ThemeMode,
+  YearlyAnalyticsResponse,
 } from "../../types/sourai";
 import {
   formatPeriodLabel,
@@ -125,6 +127,10 @@ export function ProgressView({
   onNavigateSection,
 }: ProgressViewProps) {
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
+  const [weeklySupplementary, setWeeklySupplementary] = useState<{
+    monthly: MonthlyAnalyticsResponse | null;
+    yearly: YearlyAnalyticsResponse | null;
+  }>({ monthly: null, yearly: null });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
@@ -134,11 +140,24 @@ export function ProgressView({
     setLoading(true);
     setError(null);
 
-    api
-      .getAnalytics(range, selectedDate)
-      .then((res) => {
-        if (active) {
-          setAnalytics(res);
+    const primaryPromise = api.getAnalytics(range, selectedDate);
+    const supplementaryPromise =
+      range === "weekly"
+        ? Promise.allSettled([
+            api.getAnalytics("monthly", selectedDate),
+            api.getAnalytics("yearly", selectedDate),
+          ])
+        : Promise.resolve(null);
+
+    Promise.all([primaryPromise, supplementaryPromise])
+      .then(([res, extra]) => {
+        if (!active) return;
+        setAnalytics(res);
+        if (extra && extra.length === 2) {
+          setWeeklySupplementary({
+            monthly: extra[0].status === "fulfilled" ? extra[0].value : null,
+            yearly: extra[1].status === "fulfilled" ? extra[1].value : null,
+          });
         }
       })
       .catch((err) => {
@@ -198,6 +217,11 @@ export function ProgressView({
             data={matchingData}
             theme={theme}
             accentColor={accentColor}
+            pillarBalance={weeklySupplementary.monthly?.pillar_balance}
+            moodCorrelation={
+              weeklySupplementary.monthly?.mood_focus_correlation ?? null
+            }
+            yearlyAnalytics={weeklySupplementary.yearly}
             onSelectDay={handleDrillDownToDay}
           />
         );

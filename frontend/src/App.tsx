@@ -111,7 +111,7 @@ export function App() {
   const [recentCheckins, setRecentCheckins] = useState<DailyCheckin[]>([]);
   const [busyHabitId, setBusyHabitId] = useState<number | null>(null);
   const [savingCheckin, setSavingCheckin] = useState<boolean>(false);
-  const [progressRange, setProgressRange] = useState<AnalyticsRange>("daily");
+  const [progressRange, setProgressRange] = useState<AnalyticsRange>("weekly");
   const [progressDate, setProgressDate] = useState<string>(() =>
     getLocalDateIso()
   );

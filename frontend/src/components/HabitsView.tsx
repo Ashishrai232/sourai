@@ -407,6 +407,7 @@ export function HabitsView({
 
   const [selectedPillarId, setSelectedPillarId] = useState<number | null>(null);
   const [groomingFilter, setGroomingFilter] = useState<GroomingFilter>("all");
+  const [timeFilter, setTimeFilter] = useState<HabitTimeOfDay | "all">("all");
 
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [createForm, setCreateForm] = useState<HabitFormState>(() =>
@@ -445,9 +446,12 @@ export function HabitsView({
       if (groomingFilter === "other" && habit.is_grooming) {
         return false;
       }
+      if (timeFilter !== "all" && habit.time_of_day !== timeFilter) {
+        return false;
+      }
       return true;
     });
-  }, [habits, activePillarFilter, groomingFilter]);
+  }, [habits, activePillarFilter, groomingFilter, timeFilter]);
 
   const groupedHabits = useMemo(() => {
     const groups: Record<HabitTimeOfDay, HabitWithStats[]> = {
@@ -625,7 +629,9 @@ export function HabitsView({
   };
 
   const hasActiveFilters =
-    activePillarFilter !== null || groomingFilter !== "all";
+    activePillarFilter !== null ||
+    groomingFilter !== "all" ||
+    timeFilter !== "all";
 
   return (
     <div className="space-y-5">
@@ -806,24 +812,28 @@ export function HabitsView({
           </button>
         </div>
 
-        {/* Grooming + Life Pillar filter pills */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-3">
-          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 p-0.5">
+        {/* Time-of-Day pills + Grooming + Life Pillar filters */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-white/[0.06] pt-3">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter by time of day">
             {(
               [
-                { id: "all", label: "All Routines" },
-                { id: "grooming", label: "Self-Grooming" },
-                { id: "other", label: "Other Habits" },
+                { id: "all", label: "All Times" },
+                { id: "morning", label: "Morning" },
+                { id: "afternoon", label: "Afternoon" },
+                { id: "evening", label: "Evening" },
+                { id: "anytime", label: "Anytime" },
               ] as const
             ).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setGroomingFilter(opt.id)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  groomingFilter === opt.id
-                    ? "bg-white dark:bg-surface-900 text-slate-900 dark:text-white shadow-sm"
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                role="tab"
+                aria-selected={timeFilter === opt.id}
+                onClick={() => setTimeFilter(opt.id)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  timeFilter === opt.id
+                    ? "border-accent bg-accent text-white shadow-sm"
+                    : "border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-surface-850 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 {opt.label}
@@ -831,43 +841,49 @@ export function HabitsView({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedPillarId(null)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                activePillarFilter === null
-                  ? "border-accent bg-accent/15 text-accent"
-                  : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
-              }`}
-            >
-              All Pillars
-            </button>
-            {pillars.map((pillar) => {
-              const selected = activePillarFilter === pillar.id;
-              return (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-surface-850 p-0.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "grooming", label: "Self-Grooming" },
+                  { id: "other", label: "Other" },
+                ] as const
+              ).map((opt) => (
                 <button
-                  key={pillar.id}
+                  key={opt.id}
                   type="button"
-                  onClick={() =>
-                    setSelectedPillarId(selected ? null : pillar.id)
-                  }
-                  aria-pressed={selected}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    selected
-                      ? "border-accent bg-accent/15 text-slate-900 dark:text-white"
-                      : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
+                  onClick={() => setGroomingFilter(opt.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    groomingFilter === opt.id
+                      ? "bg-white dark:bg-surface-900 text-slate-900 dark:text-white shadow-sm"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
-                  <span
-                    className="h-2 w-2 rounded-full shrink-0"
-                    style={{ backgroundColor: pillar.color }}
-                    aria-hidden="true"
-                  />
-                  <span>{pillar.name}</span>
+                  {opt.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            {pillars.length > 0 && (
+              <select
+                aria-label="Filter habits by pillar"
+                value={activePillarFilter === null ? "all" : String(activePillarFilter)}
+                onChange={(e) =>
+                  setSelectedPillarId(
+                    e.target.value === "all" ? null : Number(e.target.value)
+                  )
+                }
+                className="rounded-full border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-surface-850 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 focus:border-accent focus:outline-none"
+              >
+                <option value="all">All Pillars</option>
+                {pillars.map((pillar) => (
+                  <option key={pillar.id} value={String(pillar.id)}>
+                    {pillar.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
@@ -981,6 +997,7 @@ export function HabitsView({
             onClick={() => {
               setSelectedPillarId(null);
               setGroomingFilter("all");
+              setTimeFilter("all");
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
           >
@@ -990,8 +1007,35 @@ export function HabitsView({
       ) : null}
 
       {habits.length > 0 && filteredHabits.length > 0 && (
-        <div className="space-y-4">
+        <section
+          aria-label="7-Day Weekly Habit Matrix"
+          className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md overflow-hidden sourai-card"
+        >
+          {/* Unified Matrix Column Header */}
+          <div className="hidden md:grid grid-cols-12 items-center px-5 py-3 border-b border-slate-200/80 dark:border-white/[0.06] bg-slate-50/90 dark:bg-surface-850/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="col-span-5">Routine &amp; Weekly Target</div>
+            <div className="col-span-2 text-center">Status</div>
+            <div className="col-span-5 grid grid-cols-7 text-center font-mono">
+              {(filteredHabits[0]?.week_days ?? []).map((day) => {
+                const isSelectedDay = day.date === selectedDate;
+                return (
+                  <span
+                    key={day.date}
+                    className={
+                      isSelectedDay ? "text-accent font-bold" : undefined
+                    }
+                  >
+                    {day.day_label}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
           {TIME_OF_DAY_GROUPS.map((group) => {
+            if (timeFilter !== "all" && group.key !== timeFilter) {
+              return null;
+            }
             const items = groupedHabits[group.key];
             if (hasActiveFilters && items.length === 0) {
               return null;
@@ -1003,48 +1047,34 @@ export function HabitsView({
             ).length;
 
             return (
-              <section
-                key={group.key}
-                className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-3 sourai-card"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border ${group.badgeClass}`}
-                    >
-                      <GroupIcon className="h-4 w-4" />
+              <div key={group.key}>
+                {/* Section Divider Band */}
+                <div className="px-5 py-2 bg-slate-50/70 dark:bg-surface-950/60 border-b border-slate-200/70 dark:border-white/[0.05] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <GroupIcon className="h-3.5 w-3.5 text-amber-500 dark:text-amber-300 shrink-0" />
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      {group.label}
                     </span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-                          {group.label}
-                        </h2>
-                        <span className="rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 tabular-nums">
-                          {groupDone} / {items.length}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {group.subtitle}
-                      </p>
-                    </div>
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {groupDone}/{items.length}
+                    </span>
                   </div>
-
                   <button
                     type="button"
                     onClick={() => openCreateForGroup(group.key)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:text-accent transition-colors"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add {group.label}</span>
+                    <Plus className="h-3 w-3" />
+                    <span>Add</span>
                   </button>
                 </div>
 
                 {items.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 px-3.5 py-3 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="px-5 py-3 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-white/[0.05]">
                     No {group.label.toLowerCase()} routines added yet.
                   </p>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div>
                     {items.map((habit) => {
                       const isCompleted = habit.today_status === "completed";
                       const isFrozen = habit.today_status === "freeze";
@@ -1054,21 +1084,13 @@ export function HabitsView({
                         busyHabitKey !== null &&
                         busyHabitKey.includes(`-${habit.id}-`);
                       const isDeleting = busyHabitKey === `delete-${habit.id}`;
-                      const weekRatio = Math.min(
-                        100,
-                        Math.round(
-                          (habit.week_effective /
-                            Math.max(1, habit.weekly_target)) *
-                            100
-                        )
-                      );
 
-                      return (
-                        <div
-                          key={habit.id}
-                          className="rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-slate-50/70 dark:bg-surface-850/60 p-3.5 space-y-3 transition-all hover:border-slate-300 dark:hover:border-white/[0.12]"
-                        >
-                          {isEditing ? (
+                      if (isEditing) {
+                        return (
+                          <div
+                            key={habit.id}
+                            className="p-4 border-b border-slate-100 dark:border-white/[0.05]"
+                          >
                             <HabitFormPanel
                               mode="edit"
                               form={editForm}
@@ -1078,87 +1100,53 @@ export function HabitsView({
                               onSubmit={(e) => void handleEditSubmit(e, habit.id)}
                               onCancel={() => setEditingHabitId(null)}
                             />
-                          ) : (
-                            <>
-                              <div className="flex flex-wrap items-start justify-between gap-3">
-                                {/* Left: 1-tap checkoff + title + badges */}
-                                <div className="flex items-start gap-3 min-w-0 flex-1">
-                                  <button
-                                    type="button"
-                                    disabled={isBusy || isDeleting}
-                                    onClick={() =>
-                                      void handleLogToggle(
-                                        habit.id,
-                                        "completed",
-                                        selectedDate
-                                      )
-                                    }
-                                    aria-pressed={isCompleted}
-                                    aria-label={
-                                      isCompleted
-                                        ? `Unmark ${habit.title} for ${selectedDate}`
-                                        : `Check off ${habit.title} for ${selectedDate}`
-                                    }
-                                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all ${
-                                      isCompleted
-                                        ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.45)]"
-                                        : isFrozen
-                                          ? "border-sky-500/60 bg-sky-500/15 text-sky-500 dark:text-sky-300"
-                                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-surface-900 text-transparent hover:border-accent hover:bg-accent/10"
-                                    } disabled:opacity-50`}
-                                  >
-                                    {isCompleted ? (
-                                      <Check className="h-4 w-4 stroke-[2.5]" />
-                                    ) : isFrozen ? (
-                                      <Snowflake className="h-3.5 w-3.5" />
-                                    ) : (
-                                      <Check className="h-3.5 w-3.5 opacity-0" />
-                                    )}
-                                  </button>
+                          </div>
+                        );
+                      }
 
-                                  <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span
-                                        className={`text-sm font-semibold ${
-                                          isCompleted
-                                            ? "text-emerald-700 dark:text-emerald-300"
-                                            : "text-slate-900 dark:text-white"
-                                        }`}
-                                      >
-                                        {habit.title}
-                                      </span>
+                      return (
+                        <div
+                          key={habit.id}
+                          className="grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.05] hover:bg-slate-50/50 dark:hover:bg-white/[0.015] transition-colors"
+                        >
+                          {/* Routine & Weekly Target */}
+                          <div className="md:col-span-5 flex items-start gap-3 min-w-0">
+                            <span
+                              className="mt-1.5 h-2.5 w-2.5 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: habit.pillar_color ?? "#10b981",
+                              }}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    isCompleted
+                                      ? "text-emerald-700 dark:text-emerald-300"
+                                      : "text-slate-900 dark:text-white"
+                                  }`}
+                                >
+                                  {habit.title}
+                                </span>
+                                {habit.is_grooming && (
+                                  <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                    Self-Grooming
+                                  </span>
+                                )}
+                              </div>
 
-                                      {habit.is_grooming && (
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
-                                          Grooming
-                                        </span>
-                                      )}
-
-                                      {habit.pillar_name && (
-                                        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
-                                          <span
-                                            className="h-2 w-2 rounded-full shrink-0"
-                                            style={{
-                                              backgroundColor:
-                                                habit.pillar_color ?? "#6366f1",
-                                            }}
-                                            aria-hidden="true"
-                                          />
-                                          {habit.pillar_name}
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {habit.description && (
-                                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                                        {habit.description}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* Right: Freeze toggle + Edit + Delete */}
-                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                <span className="font-mono">
+                                  {habit.week_effective}/{habit.weekly_target}{" "}
+                                  this week
+                                </span>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Flame className="h-3 w-3 text-amber-500" />
+                                  {habit.current_streak_weeks}w streak
+                                </span>
+                                <div className="inline-flex items-center gap-1 ml-1">
                                   <button
                                     type="button"
                                     disabled={
@@ -1173,7 +1161,6 @@ export function HabitsView({
                                         selectedDate
                                       )
                                     }
-                                    aria-pressed={isFrozen}
                                     aria-label={
                                       isFrozen
                                         ? `Undo streak freeze for ${habit.title}`
@@ -1181,193 +1168,151 @@ export function HabitsView({
                                     }
                                     title={
                                       isFrozen
-                                        ? "Click to undo freeze on this date and restore 1 freeze"
-                                        : habit.streak_freezes === 0
-                                          ? "No streak freezes remaining — edit habit to top up"
-                                          : `Use 1 streak freeze for ${selectedDate} (${habit.streak_freezes} left)`
+                                        ? "Undo freeze"
+                                        : `Freeze day (${habit.streak_freezes} left)`
                                     }
-                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+                                    className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium border transition-colors ${
                                       isFrozen
-                                        ? "border-sky-500/50 bg-sky-500/15 text-sky-600 dark:text-sky-300 hover:bg-sky-500/25"
-                                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 text-slate-600 dark:text-slate-300 hover:border-sky-500/40 hover:text-sky-600 dark:hover:text-sky-300"
-                                    } disabled:opacity-40 disabled:cursor-not-allowed`}
+                                        ? "border-sky-500/50 bg-sky-500/15 text-sky-600 dark:text-sky-300"
+                                        : "border-transparent text-slate-400 hover:text-sky-500"
+                                    } disabled:opacity-35`}
                                   >
-                                    <Snowflake className="h-3.5 w-3.5" />
-                                    <span>
-                                      {isFrozen
-                                        ? "Frozen · Undo"
-                                        : `${habit.streak_freezes} freeze${
-                                            habit.streak_freezes === 1 ? "" : "s"
-                                          }`}
-                                    </span>
+                                    <Snowflake className="h-3 w-3" />
+                                    <span>{habit.streak_freezes}</span>
                                   </button>
-
                                   <button
                                     type="button"
                                     disabled={isBusy || isDeleting}
                                     onClick={() => startEditing(habit)}
                                     aria-label={`Edit habit ${habit.title}`}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent transition-colors"
+                                    className="rounded p-0.5 text-slate-400 hover:text-accent transition-colors"
                                   >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                    <span className="hidden sm:inline">Edit</span>
+                                    <Pencil className="h-3 w-3" />
                                   </button>
-
                                   {isConfirmingDelete ? (
-                                    <div className="inline-flex items-center gap-1">
+                                    <span className="inline-flex items-center gap-1">
                                       <button
                                         type="button"
                                         disabled={isDeleting}
                                         onClick={() =>
                                           void handleDeleteConfirm(habit.id)
                                         }
-                                        className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                                        className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white"
                                       >
-                                        {isDeleting ? "Deleting..." : "Confirm"}
+                                        {isDeleting ? "..." : "Del"}
                                       </button>
                                       <button
                                         type="button"
-                                        disabled={isDeleting}
                                         onClick={() => setConfirmDeleteId(null)}
-                                        className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300"
+                                        className="rounded border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-[10px]"
                                       >
-                                        Cancel
+                                        No
                                       </button>
-                                    </div>
+                                    </span>
                                   ) : (
                                     <button
                                       type="button"
                                       disabled={isBusy}
                                       onClick={() => setConfirmDeleteId(habit.id)}
                                       aria-label={`Delete habit ${habit.title}`}
-                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2 py-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10 transition-colors"
+                                      className="rounded p-0.5 text-slate-400 hover:text-rose-500 transition-colors"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <Trash2 className="h-3 w-3" />
                                     </button>
                                   )}
                                 </div>
                               </div>
+                            </div>
+                          </div>
 
-                              {/* Bottom row: 7-day Mon-Sun matrix + forgiving weekly progress + streak */}
-                              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 dark:border-slate-800 pt-2.5">
-                                {/* Mon-Sun 7-day dot matrix */}
-                                <div
-                                  className="flex items-center gap-1.5"
-                                  role="group"
-                                  aria-label={`Weekly Mon-Sun log matrix for ${habit.title}`}
+                          {/* Status Pill */}
+                          <div className="md:col-span-2 flex md:justify-center">
+                            {habit.week_target_met ? (
+                              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                Target Met
+                              </span>
+                            ) : isFrozen ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                                <Snowflake className="h-3 w-3" />
+                                Frozen
+                              </span>
+                            ) : isCompleted ? (
+                              <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent/12 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                                On Track
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                                {habit.week_remaining} left
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Mon-Sun 7-Day Matrix */}
+                          <div
+                            className="md:col-span-5 grid grid-cols-7 gap-1.5 justify-items-center"
+                            role="group"
+                            aria-label={`Weekly Mon-Sun log matrix for ${habit.title}`}
+                          >
+                            {habit.week_days.map((day) => {
+                              const dayCompleted = day.status === "completed";
+                              const dayFrozen = day.status === "freeze";
+                              const isSelectedDay = day.date === selectedDate;
+                              const dayBusy =
+                                busyHabitKey ===
+                                `log-${habit.id}-${day.date}-completed`;
+                              return (
+                                <button
+                                  key={day.date}
+                                  type="button"
+                                  disabled={dayBusy || isDeleting}
+                                  onClick={() =>
+                                    void handleLogToggle(
+                                      habit.id,
+                                      "completed",
+                                      day.date
+                                    )
+                                  }
+                                  aria-pressed={dayCompleted}
+                                  aria-label={`${habit.title} ${day.day_label} ${day.date}: ${
+                                    day.status ?? "not logged"
+                                  }`}
+                                  title={`${day.day_label} (${day.date}): ${
+                                    day.status ?? "Tap to check off"
+                                  }`}
+                                  className={`flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold transition-all ${
+                                    dayCompleted
+                                      ? "border-emerald-500 bg-emerald-500 text-white shadow-sm"
+                                      : dayFrozen
+                                        ? "border-sky-500/60 bg-sky-500/20 text-sky-600 dark:text-sky-300"
+                                        : "border-slate-200 dark:border-white/[0.09] bg-slate-50 dark:bg-surface-850 text-slate-400 hover:border-accent/50 hover:text-accent"
+                                  } ${
+                                    isSelectedDay
+                                      ? "ring-2 ring-accent/70 ring-offset-1 ring-offset-white dark:ring-offset-surface-900"
+                                      : ""
+                                  } disabled:opacity-50`}
                                 >
-                                  {habit.week_days.map((day) => {
-                                    const dayCompleted =
-                                      day.status === "completed";
-                                    const dayFrozen = day.status === "freeze";
-                                    const isSelectedDay =
-                                      day.date === selectedDate;
-                                    const dayBusy =
-                                      busyHabitKey ===
-                                      `log-${habit.id}-${day.date}-completed`;
-                                    return (
-                                      <button
-                                        key={day.date}
-                                        type="button"
-                                        disabled={dayBusy || isDeleting}
-                                        onClick={() =>
-                                          void handleLogToggle(
-                                            habit.id,
-                                            "completed",
-                                            day.date
-                                          )
-                                        }
-                                        aria-pressed={dayCompleted}
-                                        aria-label={`${habit.title} ${day.day_label} ${day.date}: ${
-                                          day.status ?? "not logged"
-                                        }`}
-                                        title={`${day.day_label} (${day.date}): ${
-                                          day.status ?? "Tap to check off"
-                                        }`}
-                                        className={`flex h-7 w-7 flex-col items-center justify-center rounded-lg border text-[11px] font-semibold transition-all ${
-                                          dayCompleted
-                                            ? "border-emerald-500 bg-emerald-500 text-white"
-                                            : dayFrozen
-                                              ? "border-sky-500/60 bg-sky-500/20 text-sky-600 dark:text-sky-300"
-                                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 text-slate-500 dark:text-slate-400 hover:border-accent/50 hover:text-accent"
-                                        } ${
-                                          isSelectedDay
-                                            ? "ring-2 ring-accent/70 ring-offset-1 ring-offset-slate-50 dark:ring-offset-surface-850"
-                                            : ""
-                                        } disabled:opacity-50`}
-                                      >
-                                        {dayFrozen ? (
-                                          <Snowflake className="h-3 w-3" />
-                                        ) : (
-                                          <span>{day.day_label.slice(0, 1)}</span>
-                                        )}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-
-                                {/* Forgiving weekly target + streak badges */}
-                                <div className="flex flex-wrap items-center gap-3">
-                                  <div className="flex items-center gap-2">
-                                    <div className="w-20 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                                      <div
-                                        className={`h-full rounded-full transition-all duration-300 ${
-                                          habit.week_target_met
-                                            ? "bg-emerald-500"
-                                            : "bg-accent"
-                                        }`}
-                                        style={{ width: `${weekRatio}%` }}
-                                      />
-                                    </div>
-                                    <span
-                                      className={`text-xs font-semibold tabular-nums ${
-                                        habit.week_target_met
-                                          ? "text-emerald-600 dark:text-emerald-400"
-                                          : "text-slate-700 dark:text-slate-300"
-                                      }`}
-                                    >
-                                      {habit.week_effective}/{habit.weekly_target}{" "}
-                                      this wk
+                                  {dayCompleted ? (
+                                    <Check className="h-4 w-4 stroke-[2.5]" />
+                                  ) : dayFrozen ? (
+                                    <Snowflake className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <span className="md:hidden text-[10px]">
+                                      {day.day_label.slice(0, 1)}
                                     </span>
-                                    {habit.week_target_met ? (
-                                      <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                        Target met
-                                      </span>
-                                    ) : (
-                                      <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                        {habit.week_remaining} left
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5">
-                                    <span
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                                        habit.current_streak_weeks > 0
-                                          ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300"
-                                          : "border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 text-slate-500 dark:text-slate-400"
-                                      }`}
-                                    >
-                                      <Flame className="h-3.5 w-3.5" />
-                                      {habit.current_streak_weeks}w streak
-                                    </span>
-                                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                      best {habit.best_streak_weeks}w
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            </>
-                          )}
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       );
                     })}
                   </div>
                 )}
-              </section>
+              </div>
             );
           })}
-        </div>
+        </section>
       )}
     </div>
   );

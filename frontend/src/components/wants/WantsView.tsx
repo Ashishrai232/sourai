@@ -5,12 +5,16 @@ import {
   ChevronDown,
   ChevronUp,
   Coins,
+  Hourglass,
+  Lock,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   ShoppingBag,
   Sparkles,
   Tag,
+  Trash2,
   X,
 } from "lucide-react";
 import { ApiError } from "../../api/client";
@@ -24,7 +28,7 @@ import type {
   WantStatus,
   WantUpdate,
 } from "../../types/sourai";
-import { formatCurrencyAmount, WantCard } from "./WantCard";
+import { formatCurrencyAmount } from "./WantCard";
 import { WANT_CATEGORY_PRESETS, WantFormPanel } from "./WantFormPanel";
 
 export interface WantsViewProps {
@@ -768,41 +772,204 @@ export function WantsView({
         </section>
       ) : null}
 
-      {/* Wants Grid */}
+      {/* Wants 5-Column Ledger Table */}
       {filteredWants.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filteredWants.map((want) =>
-            editingWantId === want.id ? (
-              <div key={want.id} className="md:col-span-2">
-                <WantFormPanel
-                  mode="edit"
-                  initialWant={want}
-                  pillars={pillars}
-                  goals={goals}
-                  todayDate={todayDate}
-                  submitting={busyWantId === want.id}
-                  onSubmit={(payload) => handleEditSubmit(want.id, payload)}
-                  onCancel={() => setEditingWantId(null)}
-                />
-              </div>
-            ) : (
-              <WantCard
+        <section
+          aria-label="Intentional Wants Ledger"
+          className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md overflow-hidden sourai-card"
+        >
+          {/* Ledger Column Header */}
+          <div className="hidden md:grid grid-cols-12 items-center px-5 py-3 border-b border-slate-200/80 dark:border-white/[0.06] bg-slate-50/90 dark:bg-surface-850/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="col-span-4">Item &amp; Category</div>
+            <div className="col-span-2">Cooling-Off</div>
+            <div className="col-span-3">Goal-Reward Unlock</div>
+            <div className="col-span-1 text-right">Cost</div>
+            <div className="col-span-2 text-right">Workflow</div>
+          </div>
+
+          {filteredWants.map((want) => {
+            if (editingWantId === want.id) {
+              return (
+                <div
+                  key={want.id}
+                  className="p-4 border-b border-slate-100 dark:border-white/[0.05]"
+                >
+                  <WantFormPanel
+                    mode="edit"
+                    initialWant={want}
+                    pillars={pillars}
+                    goals={goals}
+                    todayDate={todayDate}
+                    submitting={busyWantId === want.id}
+                    onSubmit={(payload) => handleEditSubmit(want.id, payload)}
+                    onCancel={() => setEditingWantId(null)}
+                  />
+                </div>
+              );
+            }
+
+            const isBusy = busyWantId === want.id;
+            const isPurchased = want.status === "purchased";
+            const isArchived = want.status === "archived";
+            const coolingLeft = want.cooling_off_days_left ?? 0;
+
+            return (
+              <div
                 key={want.id}
-                want={want}
-                isFocused={focusedWantId === want.id}
-                busy={busyWantId === want.id}
-                onClearFocus={onClearFocusedWant}
-                onTransitionStatus={handleTransitionStatus}
-                onEdit={(selected) => {
-                  setActionError(null);
-                  setIsCreateOpen(false);
-                  setEditingWantId(selected.id);
-                }}
-                onDelete={handleDeleteWant}
-              />
-            )
-          )}
-        </div>
+                data-want-id={want.id}
+                className={`grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.05] last:border-b-0 transition-colors hover:bg-slate-50/50 dark:hover:bg-white/[0.015] ${
+                  focusedWantId === want.id ? "bg-accent/5 ring-1 ring-inset ring-accent/40" : ""
+                } ${isArchived ? "opacity-75" : ""}`}
+              >
+                {/* Item & Category */}
+                <div className="md:col-span-4 min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-sm font-semibold truncate ${
+                        isPurchased
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-slate-900 dark:text-white"
+                      }`}
+                    >
+                      {want.title}
+                    </span>
+                    {focusedWantId === want.id && onClearFocusedWant && (
+                      <button
+                        type="button"
+                        onClick={onClearFocusedWant}
+                        aria-label="Clear focused highlight"
+                        className="text-accent hover:opacity-80"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate">
+                      {want.pillar_name ? `${want.pillar_name} · ` : ""}
+                      {want.category || "General"}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setActionError(null);
+                        setIsCreateOpen(false);
+                        setEditingWantId(want.id);
+                      }}
+                      aria-label={`Edit ${want.title}`}
+                      className="text-slate-400 hover:text-accent transition-colors"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleDeleteWant(want.id)}
+                      aria-label={`Delete ${want.title}`}
+                      className="text-slate-400 hover:text-rose-500 transition-colors"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Cooling-Off Badge */}
+                <div className="md:col-span-2">
+                  {isPurchased || isArchived ? (
+                    <span className="inline-flex items-center rounded-full border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-surface-850 px-2.5 py-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {want.purchased_date
+                        ? `Acquired ${want.purchased_date}`
+                        : "Closed"}
+                    </span>
+                  ) : !want.is_cooling_off_complete && coolingLeft > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                      <Hourglass className="h-3 w-3" />
+                      {coolingLeft}d cooling off
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Ready to Buy
+                    </span>
+                  )}
+                </div>
+
+                {/* Goal-Reward Unlock */}
+                <div className="md:col-span-3 flex items-center gap-1.5 text-xs min-w-0">
+                  {want.reward_goal_id ? (
+                    want.is_reward_unlocked ? (
+                      <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 truncate">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">
+                          Unlocked · {want.reward_goal_title}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate">
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">
+                          {want.reward_goal_title}
+                        </span>
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-slate-500 dark:text-slate-400">
+                      No goal lock · Timer only
+                    </span>
+                  )}
+                </div>
+
+                {/* Cost */}
+                <div className="md:col-span-1 md:text-right font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {want.estimated_cost !== null
+                    ? formatCurrencyAmount(want.estimated_cost, want.currency)
+                    : "—"}
+                </div>
+
+                {/* Workflow Action */}
+                <div className="md:col-span-2 flex items-center md:justify-end gap-1.5">
+                  {isPurchased ? (
+                    <span className="inline-flex items-center rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      Purchased
+                    </span>
+                  ) : isArchived ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleTransitionStatus(want, "waiting")}
+                      className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-surface-850 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-accent/40 hover:text-accent"
+                    >
+                      Restore
+                    </button>
+                  ) : want.is_ready_to_buy || want.status === "approved" ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleTransitionStatus(want, "purchased")
+                      }
+                      className="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50"
+                    >
+                      Mark Purchased
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleTransitionStatus(want, "approved")
+                      }
+                      className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors disabled:opacity-50"
+                    >
+                      Waiting
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </section>
       )}
     </div>
   );
