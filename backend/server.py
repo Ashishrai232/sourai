@@ -26,6 +26,7 @@ from backend.db import (
     utc_now_iso,
 )
 from backend.routes_analytics import dispatch_analytics_route
+from backend.routes_backup import dispatch_backup_route
 from backend.routes_cockpit import dispatch_cockpit_route
 from backend.routes_growth import dispatch_growth_route
 from backend.suggestions import VALID_SECTIONS, get_suggestions
@@ -205,9 +206,15 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
             "Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS"
         )
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
 
     def _send_bytes(
-        self, status: int, content_type: str, body: bytes, no_store: bool = False
+        self,
+        status: int,
+        content_type: str,
+        body: bytes,
+        no_store: bool = False,
+        content_disposition: str | None = None,
     ) -> None:
         """Send a raw byte response with accurate Content-Length and CORS headers."""
         self.send_response(status)
@@ -215,21 +222,36 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         if no_store:
             self.send_header("Cache-Control", "no-store")
+        if content_disposition:
+            self.send_header("Content-Disposition", content_disposition)
         self._send_cors_headers()
         self.end_headers()
         if body:
             self.wfile.write(body)
 
-    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+    def _send_json(
+        self,
+        status: int,
+        payload: dict[str, Any],
+        content_disposition: str | None = None,
+    ) -> None:
         """Serialize a dict as UTF-8 JSON and send with 2xx/4xx/5xx status."""
         body = json.dumps(payload).encode("utf-8")
-        self._send_bytes(status, "application/json; charset=utf-8", body, no_store=True)
+        self._send_bytes(
+            status,
+            "application/json; charset=utf-8",
+            body,
+            no_store=True,
+            content_disposition=content_disposition,
+        )
 
     def _send_error_json(self, status: int, error: str, message: str) -> None:
         """Send a structured JSON error response."""
         self._send_json(status, {"error": error, "message": message})
 
-    def _read_json_body(self, allow_empty: bool = False) -> dict[str, Any]:
+    def _read_json_body(
+        self, allow_empty: bool = False, max_bytes: int = _MAX_BODY_BYTES
+    ) -> dict[str, Any]:
         """Read and validate a UTF-8 JSON object request body."""
         raw_length = self.headers.get("Content-Length")
         if raw_length is None:
@@ -248,10 +270,17 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
         if length == 0 and allow_empty:
             return {}
 
-        if length <= 0 or length > _MAX_BODY_BYTES:
+        if length <= 0:
             raise _BadRequestError(
                 "invalid_json",
-                f"Request body length must be between 1 and {_MAX_BODY_BYTES} bytes.",
+                f"Request body length must be between 1 and {max_bytes} bytes.",
+            )
+
+        if length > max_bytes:
+            raise _BadRequestError(
+                "payload_too_large",
+                f"Request body exceeds maximum size of {max_bytes} bytes.",
+                status=413,
             )
 
         raw_bytes = self.rfile.read(length)
@@ -352,6 +381,9 @@ class SouraiRequestHandler(BaseHTTPRequestHandler):
                     return
 
                 if dispatch_analytics_route(self, conn, method, path, query):
+                    return
+
+                if dispatch_backup_route(self, conn, method, path, query):
                     return
 
             self._send_error_json(404, "not_found", "Endpoint not found.")
