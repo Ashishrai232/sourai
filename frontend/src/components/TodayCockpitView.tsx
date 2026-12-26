@@ -371,82 +371,85 @@ export function TodayCockpitView({
 
         <aside
           aria-label="Today Cockpit Summary Metrics"
-          className="lg:col-span-4 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-5 flex flex-col justify-between gap-4 sourai-card"
+          className="lg:col-span-4 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-5 flex flex-col justify-between gap-5 sourai-card"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-              <CheckCircle2 className="h-4 w-4 text-accent" />
-              Daily Score
-            </span>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                officeSummary.is_target_met || scorePct >= 80
-                  ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                  : officeSummary.reminder_level === "behind"
-                    ? "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300"
-                    : "border-accent/25 bg-accent/10 text-accent"
-              }`}
-            >
-              {officeSummary.is_target_met
-                ? "Target Met"
-                : scorePct >= 50
-                  ? "On Pace"
-                  : "In Motion"}
-            </span>
-          </div>
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                <CheckCircle2 className="h-4 w-4 text-accent" />
+                Daily Score
+              </span>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  officeSummary.is_target_met || scorePct >= 80
+                    ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : officeSummary.reminder_level === "behind"
+                      ? "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                      : "border-accent/25 bg-accent/10 text-accent"
+                }`}
+              >
+                {officeSummary.is_target_met
+                  ? "Target Met"
+                  : scorePct >= 50
+                    ? "On Pace"
+                    : "In Motion"}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-5 py-1">
-            <DailyScoreRing pct={scorePct} />
+            <div className="flex items-center gap-5">
+              <DailyScoreRing pct={scorePct} />
 
-            <dl className="flex-1 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <Briefcase className="h-3.5 w-3.5 text-accent" />
-                  Focus Cycles
-                </dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                  {officeSummary.completed_cycles} / {officeSummary.target_cycles}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-                  Habits Checked
-                </dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                  {score.habits_completed_today} / {score.habits_total}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <Zap className="h-3.5 w-3.5 text-amber-500" />
-                  Priority Tasks
-                </dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                  {score.tasks_completed_today} /{" "}
-                  {score.tasks_completed_today + score.tasks_open}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <HeartHandshake className="h-3.5 w-3.5 text-rose-500" />
-                  Mood / Energy
-                </dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                  {checkin ? (
-                    `${checkin.mood_score}/5 · ${checkin.energy_score}/5`
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleJumpToCheckin}
-                      className="text-accent hover:underline"
-                    >
-                      Check in
-                    </button>
-                  )}
-                </dd>
-              </div>
-            </dl>
+              <dl className="flex-1 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <Briefcase className="h-3.5 w-3.5 text-accent" />
+                    Focus Cycles
+                  </dt>
+                  <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {officeSummary.completed_cycles} /{" "}
+                    {officeSummary.target_cycles}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                    Habits Checked
+                  </dt>
+                  <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {score.habits_completed_today} / {score.habits_total}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <Zap className="h-3.5 w-3.5 text-amber-500" />
+                    Priority Tasks
+                  </dt>
+                  <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {score.tasks_completed_today} /{" "}
+                    {score.tasks_completed_today + score.tasks_open}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <HeartHandshake className="h-3.5 w-3.5 text-rose-500" />
+                    Mood / Energy
+                  </dt>
+                  <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {checkin ? (
+                      `${checkin.mood_score}/5 · ${checkin.energy_score}/5`
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleJumpToCheckin}
+                        className="text-accent hover:underline"
+                      >
+                        Check in
+                      </button>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </div>
 
           <div className="pt-3 border-t border-slate-200/80 dark:border-white/[0.06] flex items-center justify-between gap-2 text-xs">
