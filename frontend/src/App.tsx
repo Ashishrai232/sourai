@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { AlertCircle, RefreshCw, X } from "lucide-react";
 import { api, applyThemeAndAccent, getLocalDateIso } from "./api/client";
 import { AppShell } from "./components/AppShell";
 import { BookshelfView } from "./components/books/BookshelfView";
 import { GoalsView } from "./components/goals/GoalsView";
 import { HabitsView } from "./components/HabitsView";
+import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal";
 import { MiniTimerBar } from "./components/MiniTimerBar";
 import { ProgressView } from "./components/progress/ProgressView";
 import { SettingsView } from "./components/SettingsView";
@@ -12,8 +19,10 @@ import { SuggestionBar } from "./components/SuggestionBar";
 import { TodayCockpitView } from "./components/TodayCockpitView";
 import { WantsView } from "./components/wants/WantsView";
 import { useFocusTimer } from "./hooks/useFocusTimer";
+import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import type {
   AnalyticsRange,
+  BackupImportResult,
   Book,
   BookCreate,
   BookProgressPayload,
@@ -40,10 +49,12 @@ import type {
   SectionId,
   Settings,
   SettingsUpdate,
+  StarterTemplatePack,
   SuggestionActionIntent,
   SuggestionItem,
   TaskCreate,
   TaskUpdate,
+  TemplateApplyResult,
   ThemeMode,
   Want,
   WantCreate,
@@ -105,8 +116,15 @@ export function App() {
     getLocalDateIso()
   );
   const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState<number>(0);
+  const [templates, setTemplates] = useState<StarterTemplatePack[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState<boolean>(false);
+  const [applyingTemplates, setApplyingTemplates] = useState<boolean>(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState<boolean>(false);
 
   const checkinSectionRef = useRef<HTMLDivElement>(null);
+  const quickAddTaskInputRef = useRef<HTMLInputElement>(null);
+  const backupSectionRef = useRef<HTMLDivElement>(null);
+  const templatesSectionRef = useRef<HTMLDivElement>(null);
 
   const bumpAnalyticsRefresh = useCallback(() => {
     setAnalyticsRefreshKey((n) => n + 1);
@@ -216,12 +234,32 @@ export function App() {
     }
   }, []);
 
+  const refreshTemplates = useCallback(
+    async (date: string = localToday) => {
+      setTemplatesLoading(true);
+      try {
+        const data = await api.getTemplates(date);
+        setTemplates(data.packs);
+      } catch (err) {
+        setApiError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load starter templates."
+        );
+      } finally {
+        setTemplatesLoading(false);
+      }
+    },
+    [localToday]
+  );
+
   const loadBootstrapData = useCallback(async () => {
     setApiError(null);
     setCockpitLoading(true);
     setGoalsLoading(true);
     setBooksLoading(true);
     setWantsLoading(true);
+    setTemplatesLoading(true);
 
     const [
       healthRes,
@@ -232,6 +270,7 @@ export function App() {
       booksRes,
       wantsRes,
       checkinsRes,
+      templatesRes,
     ] = await Promise.allSettled([
       api.getHealth(),
       api.getSettings(),
@@ -241,6 +280,7 @@ export function App() {
       api.getBooks(undefined, localToday),
       api.getWants(undefined, localToday),
       api.getCheckin(localToday),
+      api.getTemplates(localToday),
     ]);
 
     const errors: string[] = [];
@@ -330,6 +370,17 @@ export function App() {
     if (checkinsRes.status === "fulfilled") {
       setRecentCheckins(checkinsRes.value.recent);
     }
+
+    if (templatesRes.status === "fulfilled") {
+      setTemplates(templatesRes.value.packs);
+    } else {
+      errors.push(
+        templatesRes.reason instanceof Error
+          ? templatesRes.reason.message
+          : "Unable to load starter templates."
+      );
+    }
+    setTemplatesLoading(false);
 
     if (errors.length > 0) {
       setApiError(errors[0]);
@@ -920,6 +971,144 @@ export function App() {
     ]
   );
 
+  const scrollToSettingsSection = useCallback(
+    (ref: RefObject<HTMLDivElement>, fallbackId: string) => {
+      setActiveSection("settings");
+      const scrollNow = () => {
+        const target = ref.current ?? document.getElementById(fallbackId);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          return true;
+        }
+        return false;
+      };
+      requestAnimationFrame(() => {
+        if (!scrollNow()) {
+          requestAnimationFrame(() => {
+            scrollNow();
+          });
+        }
+      });
+    },
+    []
+  );
+
+  const handleApplyTemplates = useCallback(
+    async (opts: {
+      pack_ids?: string[];
+      apply_all?: boolean;
+    }): Promise<TemplateApplyResult> => {
+      setApplyingTemplates(true);
+      try {
+        const result = await api.applyTemplates({
+          ...opts,
+          date: localToday,
+        });
+        setTemplates(result.packs);
+        const refreshes: Promise<unknown>[] = [
+          refreshCockpit(localToday),
+          refreshGoals(),
+          refreshBooks(localToday),
+          refreshWants(localToday),
+          refreshSuggestions(activeSection, localToday),
+        ];
+        if (habitsData !== null || activeSection === "habits") {
+          refreshes.push(loadHabitsForDate(habitsDate));
+        }
+        await Promise.allSettled(refreshes);
+        bumpAnalyticsRefresh();
+        return result;
+      } finally {
+        setApplyingTemplates(false);
+      }
+    },
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      habitsData,
+      habitsDate,
+      loadHabitsForDate,
+      localToday,
+      refreshBooks,
+      refreshCockpit,
+      refreshGoals,
+      refreshSuggestions,
+      refreshWants,
+    ]
+  );
+
+  const handleRestoreComplete = useCallback(
+    async (_result: BackupImportResult) => {
+      setFocusedBookId(null);
+      setFocusedWantId(null);
+      timer.setLinkedTaskId(null);
+      timer.setLinkedGoalId(null);
+      await loadBootstrapData();
+      const postRefreshes: Promise<unknown>[] = [
+        refreshTemplates(localToday),
+        refreshSuggestions(activeSection, localToday),
+      ];
+      if (habitsData !== null) {
+        postRefreshes.push(loadHabitsForDate(habitsDate));
+      }
+      await Promise.allSettled(postRefreshes);
+      bumpAnalyticsRefresh();
+    },
+    [
+      activeSection,
+      bumpAnalyticsRefresh,
+      habitsData,
+      habitsDate,
+      loadBootstrapData,
+      loadHabitsForDate,
+      localToday,
+      refreshSuggestions,
+      refreshTemplates,
+      timer,
+    ]
+  );
+
+  const handleQuickAddTask = useCallback(() => {
+    setActiveSection("today");
+    requestAnimationFrame(() => {
+      if (quickAddTaskInputRef.current) {
+        quickAddTaskInputRef.current.focus();
+      } else {
+        requestAnimationFrame(() => {
+          quickAddTaskInputRef.current?.focus();
+        });
+      }
+    });
+  }, []);
+
+  const handleToggleTimer = useCallback(() => {
+    if (timer.status === "running" || timer.status === "overtime") {
+      timer.pause();
+    } else if (timer.status === "paused") {
+      timer.resume();
+    } else {
+      timer.start();
+    }
+  }, [timer]);
+
+  const handleToggleShortcutsHelp = useCallback(() => {
+    setShortcutsModalOpen((prev) => !prev);
+  }, []);
+
+  const handleCloseShortcutsHelp = useCallback(() => {
+    setShortcutsModalOpen(false);
+  }, []);
+
+  useKeyboardShortcuts({
+    activeSection,
+    isModalOpen: shortcutsModalOpen,
+    onSelectSection: setActiveSection,
+    onQuickAddTask: handleQuickAddTask,
+    onToggleTimer: handleToggleTimer,
+    onToggleHelp: handleToggleShortcutsHelp,
+    onCloseHelp: handleCloseShortcutsHelp,
+  });
+
   const handleSuggestionActionItem = useCallback(
     (item: SuggestionItem) => {
       const targetProgressRange = item.action_intent
@@ -996,12 +1185,21 @@ export function App() {
             }
           });
           break;
+        case "open_backup":
+          scrollToSettingsSection(backupSectionRef, "data-backup-section");
+          break;
+        case "open_templates":
+          scrollToSettingsSection(
+            templatesSectionRef,
+            "starter-templates-section"
+          );
+          break;
         default:
           setActiveSection(item.action_section);
           break;
       }
     },
-    [cockpit?.tasks, goals, localToday, timer]
+    [cockpit?.tasks, goals, localToday, scrollToSettingsSection, timer]
   );
 
   const isConnected = health?.status === "ok";
@@ -1019,21 +1217,23 @@ export function App() {
         : null;
 
   return (
-    <AppShell
-      activeSection={activeSection}
-      onSelectSection={setActiveSection}
-      theme={theme}
-      onToggleTheme={() => void handleToggleTheme()}
-      sidebarCollapsed={sidebarCollapsed}
-      onToggleSidebar={() => void handleToggleSidebar()}
-      isConnected={isConnected}
-      officeTargetHours={settings?.office_target_hours ?? 5}
-      officeWorkMinutes={settings?.office_work_minutes ?? 50}
-      officeBreakMinutes={settings?.office_break_minutes ?? 10}
-      officeCompletedCycles={cockpit?.office_summary.completed_cycles}
-      officeProgressPct={cockpit?.office_summary.progress_pct}
-      onClickOfficeBadge={() => setActiveSection("today")}
-    >
+    <>
+      <AppShell
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        theme={theme}
+        onToggleTheme={() => void handleToggleTheme()}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => void handleToggleSidebar()}
+        isConnected={isConnected}
+        officeTargetHours={settings?.office_target_hours ?? 5}
+        officeWorkMinutes={settings?.office_work_minutes ?? 50}
+        officeBreakMinutes={settings?.office_break_minutes ?? 10}
+        officeCompletedCycles={cockpit?.office_summary.completed_cycles}
+        officeProgressPct={cockpit?.office_summary.progress_pct}
+        onClickOfficeBadge={() => setActiveSection("today")}
+        onOpenShortcuts={() => setShortcutsModalOpen(true)}
+      >
       <div className="space-y-5">
         {apiError && (
           <div
@@ -1061,6 +1261,8 @@ export function App() {
                     void refreshBooks(localToday);
                   } else if (activeSection === "wants") {
                     void refreshWants(localToday);
+                  } else if (activeSection === "settings") {
+                    void refreshTemplates(localToday);
                   } else if (activeSection === "progress") {
                     bumpAnalyticsRefresh();
                   }
@@ -1110,6 +1312,21 @@ export function App() {
             busyHabitId={busyHabitId}
             savingCheckin={savingCheckin}
             checkinSectionRef={checkinSectionRef}
+            quickAddInputRef={quickAddTaskInputRef}
+            applyingTemplates={applyingTemplates}
+            onApplyStarterPack={async (packIds) => {
+              await handleApplyTemplates(
+                packIds && packIds.length > 0
+                  ? { pack_ids: packIds }
+                  : { apply_all: true }
+              );
+            }}
+            onBrowseTemplates={() =>
+              scrollToSettingsSection(
+                templatesSectionRef,
+                "starter-templates-section"
+              )
+            }
             onCreateTask={handleCreateTask}
             onUpdateTask={handleUpdateTask}
             onToggleTask={handleToggleTask}
@@ -1138,6 +1355,16 @@ export function App() {
             onCreateHabit={handleCreateHabit}
             onUpdateHabit={handleUpdateHabit}
             onDeleteHabit={handleDeleteHabit}
+            applyingTemplates={applyingTemplates}
+            onApplyGroomingTemplate={async () => {
+              await handleApplyTemplates({ pack_ids: ["grooming_daily"] });
+            }}
+            onBrowseTemplates={() =>
+              scrollToSettingsSection(
+                templatesSectionRef,
+                "starter-templates-section"
+              )
+            }
           />
         ) : activeSection === "goals" ? (
           <GoalsView
@@ -1198,6 +1425,13 @@ export function App() {
             onCreatePillar={handleCreatePillar}
             onUpdatePillar={handleUpdatePillar}
             onDeletePillar={handleDeletePillar}
+            templates={templates}
+            templatesLoading={templatesLoading}
+            onApplyTemplates={handleApplyTemplates}
+            onRefreshTemplates={() => refreshTemplates(localToday)}
+            onRestoreComplete={handleRestoreComplete}
+            backupSectionRef={backupSectionRef}
+            templatesSectionRef={templatesSectionRef}
           />
         ) : (
           <ProgressView
@@ -1213,7 +1447,12 @@ export function App() {
           />
         )}
       </div>
-    </AppShell>
+      </AppShell>
+      <KeyboardShortcutsModal
+        open={shortcutsModalOpen}
+        onClose={handleCloseShortcutsHelp}
+      />
+    </>
   );
 }
 
