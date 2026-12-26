@@ -431,6 +431,21 @@ def _today_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
             )
         )
 
+    if ctx["active_habits"] == 0 and ctx["open_tasks"] == 0:
+        items.append(
+            _item(
+                "today-starter-templates",
+                "today",
+                "Skip the blank slate with optional starter routines",
+                "Install curated Morning/Evening self-grooming, Office 50-10 sprint, or reading starter packs in one click—never auto-added.",
+                "Starter Pack",
+                "medium",
+                "Browse Templates",
+                "settings",
+                action_intent="open_templates",
+            )
+        )
+
     return items
 
 
@@ -461,6 +476,17 @@ def _habits_suggestions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
                 "medium",
                 "Review Pillars",
                 "settings",
+            ),
+            _item(
+                "habits-starter-templates",
+                "habits",
+                "Load the Morning & Evening Self-Grooming Starter Pack",
+                "Jump-start 6 skincare, hygiene, hydration, and reset routines without duplicates—you can customize or delete any item.",
+                "Starter Pack",
+                "high",
+                "Browse Templates",
+                "settings",
+                action_intent="open_templates",
             ),
         ]
 
@@ -1130,7 +1156,7 @@ def get_suggestions(
     notif_state = (
         "enabled" if bool(cfg.get("office_notifications_enabled", 0)) else "off"
     )
-    return [
+    items = [
         _item(
             "settings-pillars-count",
             "settings",
@@ -1151,4 +1177,30 @@ def get_suggestions(
             "View Progress",
             "progress",
         ),
+        _item(
+            "settings-json-backup",
+            "settings",
+            "Back up your local SQLite history as JSON",
+            "Download a portable 1-click JSON snapshot of all 12 tables and restore anytime with strict schema validation.",
+            "Backup",
+            "medium",
+            "Export Backup",
+            "settings",
+            action_intent="open_backup",
+        ),
     ]
+    if ctx["active_habits"] == 0 and ctx["open_tasks"] == 0:
+        items.append(
+            _item(
+                "settings-starter-templates",
+                "settings",
+                "Optional starter packs are ready to install",
+                "Populate Morning/Evening self-grooming, Office 50-10 sprint tasks, or reading goals idempotently in one click.",
+                "Starter Pack",
+                "low",
+                "Browse Templates",
+                "settings",
+                action_intent="open_templates",
+            )
+        )
+    return items
