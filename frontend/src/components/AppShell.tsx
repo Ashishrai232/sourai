@@ -141,8 +141,8 @@ export function AppShell({
     <div className="min-h-screen flex bg-[#f6f7fb] text-slate-900 dark:bg-surface-950 dark:text-slate-100 sourai-aura">
       {/* Desktop collapsible sidebar */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 border-r border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-surface-900/85 backdrop-blur-xl transition-all duration-200 ${
-          sidebarCollapsed ? "w-20" : "w-64"
+        className={`hidden lg:flex flex-col shrink-0 border-r border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-surface-900/85 backdrop-blur-xl transition-all duration-200 ${
+          sidebarCollapsed ? "w-20" : "w-56"
         }`}
         aria-label="Primary navigation"
       >
@@ -283,21 +283,21 @@ export function AppShell({
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky top header */}
         <header className="sticky top-0 z-20 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/80 dark:bg-surface-950/80 backdrop-blur-xl">
-          <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="md:hidden">
+              <div className="lg:hidden">
                 <SouraiEmblem />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="md:hidden text-xs font-bold tracking-[0.16em] text-accent">
+                  <span className="lg:hidden text-xs font-bold tracking-[0.16em] text-accent">
                     SOURAI
                   </span>
                   <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
                     {currentMeta.label}
                   </h1>
                 </div>
-                <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 truncate">
+                <p className="hidden md:block text-xs text-slate-500 dark:text-slate-400 truncate">
                   {currentMeta.subtitle}
                 </p>
               </div>
@@ -392,15 +392,15 @@ export function AppShell({
         </header>
 
         {/* Main section content */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 pb-24 lg:pb-8">
           <div className="max-w-[1220px] mx-auto">{children}</div>
         </main>
       </div>
 
-      {/* Mobile 7-section bottom navigation */}
+      {/* Mobile & Tablet 7-section bottom navigation */}
       <nav
         aria-label="Mobile section navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/80 dark:border-white/[0.08] bg-white/90 dark:bg-surface-900/90 backdrop-blur-xl"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/80 dark:border-white/[0.08] bg-white/90 dark:bg-surface-900/90 backdrop-blur-xl"
       >
         <div className="grid grid-cols-7">
           {NAV_SECTIONS.map((section, index) => {

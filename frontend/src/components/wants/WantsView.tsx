@@ -779,7 +779,7 @@ export function WantsView({
           className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md overflow-hidden sourai-card"
         >
           {/* Ledger Column Header */}
-          <div className="hidden md:grid grid-cols-12 items-center px-5 py-3 border-b border-slate-200/80 dark:border-white/[0.06] bg-slate-50/90 dark:bg-surface-850/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="hidden lg:grid grid-cols-12 items-center px-5 py-3 border-b border-slate-200/80 dark:border-white/[0.06] bg-slate-50/90 dark:bg-surface-850/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <div className="col-span-4">Item &amp; Category</div>
             <div className="col-span-2">Cooling-Off</div>
             <div className="col-span-3">Goal-Reward Unlock</div>
@@ -817,12 +817,12 @@ export function WantsView({
               <div
                 key={want.id}
                 data-want-id={want.id}
-                className={`grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.05] last:border-b-0 transition-colors hover:bg-slate-50/50 dark:hover:bg-white/[0.015] ${
+                className={`grid grid-cols-1 lg:grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.05] last:border-b-0 transition-colors hover:bg-slate-50/50 dark:hover:bg-white/[0.015] ${
                   focusedWantId === want.id ? "bg-accent/5 ring-1 ring-inset ring-accent/40" : ""
                 } ${isArchived ? "opacity-75" : ""}`}
               >
                 {/* Item & Category */}
-                <div className="md:col-span-4 min-w-0 space-y-0.5">
+                <div className="lg:col-span-4 min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2">
                     <span
                       className={`text-sm font-semibold truncate ${
@@ -875,7 +875,7 @@ export function WantsView({
                 </div>
 
                 {/* Cooling-Off Badge */}
-                <div className="md:col-span-2">
+                <div className="lg:col-span-2">
                   {isPurchased || isArchived ? (
                     <span className="inline-flex items-center rounded-full border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-surface-850 px-2.5 py-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       {want.purchased_date
@@ -896,7 +896,7 @@ export function WantsView({
                 </div>
 
                 {/* Goal-Reward Unlock */}
-                <div className="md:col-span-3 flex items-center gap-1.5 text-xs min-w-0">
+                <div className="lg:col-span-3 flex items-center gap-1.5 text-xs min-w-0">
                   {want.reward_goal_id ? (
                     want.is_reward_unlocked ? (
                       <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 truncate">
@@ -921,14 +921,14 @@ export function WantsView({
                 </div>
 
                 {/* Cost */}
-                <div className="md:col-span-1 md:text-right font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                <div className="lg:col-span-1 lg:text-right font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
                   {want.estimated_cost !== null
                     ? formatCurrencyAmount(want.estimated_cost, want.currency)
                     : "—"}
                 </div>
 
                 {/* Workflow Action */}
-                <div className="md:col-span-2 flex items-center md:justify-end gap-1.5">
+                <div className="lg:col-span-2 flex items-center lg:justify-end gap-1.5">
                   {isPurchased ? (
                     <span className="inline-flex items-center rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                       Purchased

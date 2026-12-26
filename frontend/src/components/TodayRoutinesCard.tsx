@@ -124,30 +124,21 @@ export function TodayRoutinesCard({
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
             <Sparkles className="h-4 w-4" />
           </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
-                Self-Grooming &amp; Routines
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                Today Habits
               </h2>
-              <span className="rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                {completedCount}/{totalCount}
-              </span>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                  completionPct >= 100 && totalCount > 0
-                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    : "border-accent/25 bg-accent/10 text-accent"
-                }`}
-              >
-                {completionPct}%
+              <span className="rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
+                {completedCount}/{totalCount} · {completionPct}%
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              1-tap checkoffs across Morning, Afternoon &amp; Evening
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Morning, afternoon &amp; evening
               {frozenCount > 0 ? ` · ${frozenCount} frozen` : ""}
             </p>
           </div>
@@ -156,9 +147,9 @@ export function TodayRoutinesCard({
         <button
           type="button"
           onClick={onOpenHabits}
-          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-surface-850 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors shrink-0"
         >
-          <span>Manage Routines</span>
+          <span>Matrix</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>

@@ -121,18 +121,18 @@ export function SuggestionBar({
         </div>
       ) : activeItem ? (
         <>
-          {/* Compact Single-Row Coach Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          {/* Compact Responsive Coach Strip */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
               <span
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-accent/12 text-accent border border-accent/20"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent border border-accent/20 mt-0.5 sm:mt-0"
                 aria-hidden="true"
               >
                 <Sparkles className="h-3.5 w-3.5" />
               </span>
 
               <span
-                className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[activeItem.priority]}`}
+                className={`h-2 w-2 shrink-0 rounded-full mt-2 sm:mt-0 ${PRIORITY_DOT[activeItem.priority]}`}
                 title={`${activeItem.priority} priority`}
               />
 
@@ -140,12 +140,12 @@ export function SuggestionBar({
                 {activeItem.badge}
               </span>
 
-              <p className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 truncate min-w-0">
+              <p className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 lg:truncate min-w-0 flex-1">
                 {activeItem.title}
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => triggerAction(activeItem)}

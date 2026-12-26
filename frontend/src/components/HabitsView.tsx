@@ -771,7 +771,7 @@ export function HabitsView({
                     onChangeDate(e.target.value);
                   }
                 }}
-                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums focus:outline-none"
+                className="min-h-[26px] bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums focus:outline-none"
               />
             </div>
 
@@ -1012,7 +1012,7 @@ export function HabitsView({
           className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md overflow-hidden sourai-card"
         >
           {/* Unified Matrix Column Header */}
-          <div className="hidden md:grid grid-cols-12 items-center px-5 py-3 border-b border-slate-200/80 dark:border-white/[0.06] bg-slate-50/90 dark:bg-surface-850/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="hidden lg:grid grid-cols-12 items-center px-5 py-3 border-b border-slate-200/80 dark:border-white/[0.06] bg-slate-50/90 dark:bg-surface-850/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <div className="col-span-5">Routine &amp; Weekly Target</div>
             <div className="col-span-2 text-center">Status</div>
             <div className="col-span-5 grid grid-cols-7 text-center font-mono">
@@ -1107,10 +1107,10 @@ export function HabitsView({
                       return (
                         <div
                           key={habit.id}
-                          className="grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.05] hover:bg-slate-50/50 dark:hover:bg-white/[0.015] transition-colors"
+                          className="grid grid-cols-1 lg:grid-cols-12 items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.05] hover:bg-slate-50/50 dark:hover:bg-white/[0.015] transition-colors"
                         >
                           {/* Routine & Weekly Target */}
-                          <div className="md:col-span-5 flex items-start gap-3 min-w-0">
+                          <div className="lg:col-span-5 flex items-start gap-3 min-w-0">
                             <span
                               className="mt-1.5 h-2.5 w-2.5 rounded-full shrink-0"
                               style={{
@@ -1226,7 +1226,7 @@ export function HabitsView({
                           </div>
 
                           {/* Status Pill */}
-                          <div className="md:col-span-2 flex md:justify-center">
+                          <div className="lg:col-span-2 flex lg:justify-center">
                             {habit.week_target_met ? (
                               <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                                 Target Met
@@ -1249,7 +1249,7 @@ export function HabitsView({
 
                           {/* Mon-Sun 7-Day Matrix */}
                           <div
-                            className="md:col-span-5 grid grid-cols-7 gap-1.5 justify-items-center"
+                            className="lg:col-span-5 grid grid-cols-7 gap-1.5 justify-items-center"
                             role="group"
                             aria-label={`Weekly Mon-Sun log matrix for ${habit.title}`}
                           >
@@ -1296,7 +1296,7 @@ export function HabitsView({
                                   ) : dayFrozen ? (
                                     <Snowflake className="h-3.5 w-3.5" />
                                   ) : (
-                                    <span className="md:hidden text-[10px]">
+                                    <span className="lg:hidden text-[10px]">
                                       {day.day_label.slice(0, 1)}
                                     </span>
                                   )}

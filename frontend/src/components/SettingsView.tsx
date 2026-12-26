@@ -420,7 +420,7 @@ export function SettingsView({
                     <p className="text-xs font-semibold text-slate-900 dark:text-white leading-tight">
                       {preset.name}
                     </p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-snug">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                       {preset.tagline}
                     </p>
                   </button>
@@ -477,7 +477,7 @@ export function SettingsView({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {ACCENT_PRESETS.map((preset) => {
                 const isSelected = currentAccent === preset.hex;
                 return (
@@ -488,7 +488,7 @@ export function SettingsView({
                     onClick={() => void handleAccentUpdate(preset.hex)}
                     aria-label={`Select ${preset.name} accent (${preset.hex})`}
                     aria-pressed={isSelected}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-medium transition-all ${
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
                       isSelected
                         ? "border-accent bg-accent/10 text-slate-900 dark:text-white ring-1 ring-accent"
                         : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-surface-850 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700"
@@ -499,7 +499,7 @@ export function SettingsView({
                       style={{ backgroundColor: preset.hex }}
                       aria-hidden="true"
                     />
-                    <span className="truncate">{preset.name}</span>
+                    <span className="whitespace-nowrap">{preset.name}</span>
                   </button>
                 );
               })}
@@ -566,7 +566,7 @@ export function SettingsView({
                   </p>
                 </div>
               </div>
-              <span className="rounded-full border border-accent/25 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent tabular-nums">
+              <span className="rounded-full border border-accent/25 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent tabular-nums whitespace-nowrap shrink-0">
                 {workMinutes || 50}-{breakMinutes || 10} ·{" "}
                 {targetHours || 5}h
               </span>

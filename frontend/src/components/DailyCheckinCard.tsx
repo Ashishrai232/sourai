@@ -105,7 +105,7 @@ function ScoreScaleRow({
               onClick={() => onSelect(opt.score)}
               aria-pressed={isSelected}
               aria-label={`${title} ${opt.score} ${opt.label}`}
-              className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition-all ${
+              className={`flex flex-col items-center justify-center rounded-xl border px-1 py-2 text-center transition-all min-w-0 ${
                 isSelected
                   ? "border-accent bg-accent text-white shadow-sm"
                   : "border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-surface-850 text-slate-700 dark:text-slate-300 hover:border-accent/50 hover:text-accent"
@@ -115,7 +115,7 @@ function ScoreScaleRow({
                 {opt.score}
               </span>
               <span
-                className={`mt-1 text-[10px] font-medium leading-none truncate max-w-full ${
+                className={`mt-1 text-[10px] font-medium leading-tight tracking-tight whitespace-nowrap ${
                   isSelected
                     ? "text-white/90"
                     : "text-slate-500 dark:text-slate-400"

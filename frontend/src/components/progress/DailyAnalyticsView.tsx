@@ -652,13 +652,13 @@ export function DailyAnalyticsView({
       </div>
 
       {/* Bottom Row: Reading Pages, Mood/Energy Check-in & Completed Tasks */}
-      <div className="grid gap-5 lg:grid-cols-3 items-start">
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3 items-start">
         {/* Reading Card */}
         <section
           aria-label="Daily Reading Log"
           className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-5 space-y-4"
         >
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-accent" />
@@ -799,9 +799,9 @@ export function DailyAnalyticsView({
         {/* Completed Tasks Card */}
         <section
           aria-label="Completed Tasks on Selected Date"
-          className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-5 space-y-4"
+          className="lg:col-span-2 xl:col-span-1 min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-5 space-y-4"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <ListChecks className="h-4 w-4 text-accent" />

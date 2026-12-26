@@ -14,8 +14,8 @@ export interface TimerRingProps {
   subLabel?: string;
 }
 
-const SIZE = 216;
-const STROKE = 9;
+const SIZE = 152;
+const STROKE = 8;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -52,7 +52,7 @@ export function TimerRing({
       : "rgb(var(--accent-rgb) / 0.38)";
 
   return (
-    <div className="relative flex flex-col items-center justify-center py-2">
+    <div className="relative flex flex-col items-center justify-center py-0.5">
       {/* Subtle breathing ambient aura while timer is active */}
       {isRunning && (
         <div
@@ -120,7 +120,7 @@ export function TimerRing({
 
           <div
             aria-live="polite"
-            className={`mt-2 font-mono text-4xl sm:text-[42px] font-bold tracking-tight leading-none tabular-nums ${
+            className={`mt-1 font-mono text-[28px] sm:text-3xl font-bold tracking-tight leading-none tabular-nums ${
               isOvertime
                 ? "text-amber-500 dark:text-amber-400"
                 : isBreak

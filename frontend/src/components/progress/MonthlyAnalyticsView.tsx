@@ -444,7 +444,7 @@ export function MonthlyAnalyticsView({
           <ResponsiveContainer width="100%" height={280}>
             <ComposedChart
               data={daily_trend}
-              margin={{ top: 10, right: 8, left: -12, bottom: 0 }}
+              margin={{ top: 10, right: 8, left: 4, bottom: 0 }}
               onClick={handleTrendClick}
             >
               <defs>
@@ -477,7 +477,7 @@ export function MonthlyAnalyticsView({
                 tick={chartTheme.axisTickStyle}
                 stroke={chartTheme.axisStroke}
                 tickLine={false}
-                width={44}
+                width={48}
               />
               <YAxis
                 yAxisId="focus"
@@ -592,11 +592,18 @@ export function MonthlyAnalyticsView({
               <div className="w-full">
                 {effectivePillarView === "radar" ? (
                   <ResponsiveContainer width="100%" height={270}>
-                    <RadarChart data={pillar_balance} outerRadius="72%">
+                    <RadarChart
+                      data={pillar_balance}
+                      outerRadius="58%"
+                      margin={{ top: 16, right: 36, bottom: 16, left: 36 }}
+                    >
                       <PolarGrid stroke={chartTheme.gridColor} />
                       <PolarAngleAxis
                         dataKey="pillar_name"
-                        tick={{ fill: chartTheme.tickColor, fontSize: 11 }}
+                        tick={{ fill: chartTheme.tickColor, fontSize: 10 }}
+                        tickFormatter={(val: string) =>
+                          val.length > 15 ? `${val.slice(0, 14)}…` : val
+                        }
                       />
                       <PolarRadiusAxis
                         tick={{ fill: chartTheme.tickColor, fontSize: 10 }}
@@ -640,7 +647,7 @@ export function MonthlyAnalyticsView({
                       <YAxis
                         type="category"
                         dataKey="pillar_name"
-                        width={106}
+                        width={142}
                         tick={chartTheme.axisTickStyle}
                         stroke={chartTheme.axisStroke}
                         tickLine={false}
@@ -680,7 +687,7 @@ export function MonthlyAnalyticsView({
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: pillar.color || accentColor }}
                         />
-                        <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
                           {pillar.pillar_name}
                         </span>
                       </div>

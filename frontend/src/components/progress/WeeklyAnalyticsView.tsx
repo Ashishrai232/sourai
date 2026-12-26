@@ -324,7 +324,7 @@ export function WeeklyAnalyticsView({
       <div className="grid gap-5 lg:grid-cols-12 items-stretch">
         <section
           aria-label="7-Day Output and Focus Grouped Bar Chart"
-          className="lg:col-span-6 min-w-0 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-5 flex flex-col justify-between gap-4 sourai-card"
+          className="lg:col-span-12 xl:col-span-6 min-w-0 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-5 flex flex-col justify-between gap-4 sourai-card"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -427,10 +427,10 @@ export function WeeklyAnalyticsView({
           </div>
         </section>
 
-        {/* Life Pillar Balance Breakdown (3 cols) */}
+        {/* Life Pillar Balance Breakdown */}
         <section
           aria-label="Life Pillar Balance"
-          className="lg:col-span-3 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-5 flex flex-col justify-between gap-4 sourai-card"
+          className="lg:col-span-6 xl:col-span-3 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-5 flex flex-col justify-between gap-4 sourai-card"
         >
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -472,10 +472,10 @@ export function WeeklyAnalyticsView({
           )}
         </section>
 
-        {/* Mood vs Focus Correlation Card (3 cols) */}
+        {/* Mood vs Focus Correlation Card */}
         <section
           aria-label="Mood vs Focus Correlation"
-          className="lg:col-span-3 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-5 flex flex-col justify-between gap-4 sourai-card"
+          className="lg:col-span-6 xl:col-span-3 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-5 flex flex-col justify-between gap-4 sourai-card"
         >
           <div className="flex items-start justify-between gap-2">
             <div>

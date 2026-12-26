@@ -421,7 +421,7 @@ export function FocusTimerPanel({
   return (
     <section
       aria-label="Focus Timer & Office 50-10"
-      className="h-full rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-4 sourai-card"
+      className="h-full rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 sourai-card"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -468,7 +468,7 @@ export function FocusTimerPanel({
                 disabled={isTimerActive && !selected}
                 onClick={() => timer.selectMode(opt.id)}
                 title={opt.shortHint}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
                   selected
                     ? "border-accent bg-accent text-white shadow-sm"
                     : "border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-surface-850 text-slate-600 dark:text-slate-300 hover:border-accent/40 hover:text-slate-900 dark:hover:text-white"
@@ -476,7 +476,7 @@ export function FocusTimerPanel({
               >
                 <span>{opt.label}</span>
                 <span
-                  className={`hidden sm:inline text-[10px] font-mono ${
+                  className={`hidden 2xl:inline text-[10px] font-mono ${
                     selected ? "text-white/80" : "text-slate-400 dark:text-slate-500"
                   }`}
                 >
@@ -539,9 +539,9 @@ export function FocusTimerPanel({
       )}
 
       {/* Main Hero: Radial Clock on Left + Office Cycle Strip, Linkers & Actions on Right */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.06] bg-gradient-to-b from-slate-50/90 to-white dark:from-surface-950/70 dark:to-surface-900/60 p-4 sm:p-5">
-        <div className="grid gap-5 md:grid-cols-12 items-center">
-          <div className="md:col-span-5 flex flex-col items-center text-center space-y-1.5">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.06] bg-gradient-to-b from-slate-50/90 to-white dark:from-surface-950/70 dark:to-surface-900/60 p-3 sm:p-3.5">
+        <div className="flex flex-col md:flex-row md:items-center gap-4">
+          <div className="shrink-0 flex flex-col items-center text-center space-y-1.5">
             <TimerRing
               clockDisplay={clockDisplay}
               progressPct={countdownProgressPct}
@@ -565,7 +565,7 @@ export function FocusTimerPanel({
             )}
           </div>
 
-          <div className="md:col-span-7 space-y-3.5 min-w-0">
+          <div className="flex-1 space-y-3 min-w-0">
             {/* Compact Office 50-10 Cycle Tracker (REQ-17) */}
             {timer.mode === "office_50_10" ? (
               <div
@@ -619,7 +619,7 @@ export function FocusTimerPanel({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="text-slate-500 dark:text-slate-400 truncate flex-1 min-w-0">
+                  <span className="text-slate-500 dark:text-slate-400 leading-snug flex-1 min-w-[160px]">
                     {reminderMessage}
                   </span>
                   <button
@@ -714,14 +714,14 @@ export function FocusTimerPanel({
             )}
 
             {/* Task & Goal Linker */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
                 value={timer.label}
                 onChange={(e) => timer.setLabel(e.target.value)}
-                placeholder="Session label (optional)..."
+                placeholder="Focus session label (optional)..."
                 aria-label="Focus session label"
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-accent focus:outline-none"
+                className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-accent focus:outline-none"
               />
 
               <select
@@ -730,7 +730,7 @@ export function FocusTimerPanel({
                 }
                 onChange={(e) => handleTaskSelect(e.target.value)}
                 aria-label="Link focus timer to task"
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 focus:border-accent focus:outline-none"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:border-accent focus:outline-none min-w-0"
               >
                 <option value="">No linked task</option>
                 {selectableTasks.map((task) => (
@@ -751,7 +751,7 @@ export function FocusTimerPanel({
                 }}
                 disabled={selectableGoals.length === 0}
                 aria-label="Link focus timer to goal"
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 focus:border-accent focus:outline-none disabled:opacity-55"
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-900 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:border-accent focus:outline-none disabled:opacity-55 min-w-0"
               >
                 <option value="">
                   {goals.length === 0

@@ -331,7 +331,7 @@ export function ProgressView({
                     onChangeDate(e.target.value);
                   }
                 }}
-                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums focus:outline-none"
+                className="min-h-[26px] bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums focus:outline-none"
               />
             </div>
 
