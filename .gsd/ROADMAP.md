@@ -7,7 +7,7 @@ updated: 2026-12-08T12:27:00+05:30
 # Roadmap
 
 > **Current Phase:** 5 - JSON Backup/Restore, Starter Templates & End-to-End Polish
-> **Status:** Phase 4 Complete & Verified; Ready to plan Phase 5
+> **Status:** Planned (Ready to execute)
 
 ## Must-Haves (from SPEC)
 
@@ -82,10 +82,19 @@ updated: 2026-12-08T12:27:00+05:30
 ---
 
 ### Phase 5: JSON Backup/Restore, Starter Templates & End-to-End Polish
-**Status:** ⬜ Not Started
+**Status:** 🔄 Planned (Ready to execute)
 **Depends on:** Phase 4
 **Objective:** Add 1-click full JSON export & validated import/restore, optional starter self-grooming templates for zero-state onboarding, keyboard shortcuts, and full end-to-end verification.
-**Requirements:** REQ-14, REQ-15, NFR-03, NFR-04
+**Requirements:** REQ-14, REQ-15, REQ-16, NFR-03, NFR-04
+**Plans:**
+- [ ] `1-PLAN.md` (Wave 1): Backend 12-table JSON backup export, strict v1–v4 validator, and atomic restore engine
+- [ ] `2-PLAN.md` (Wave 1): Backend optional idempotent starter self-grooming, Office 50-10, and reading templates engine
+- [ ] `3-PLAN.md` (Wave 1): Phase 5 TypeScript contracts, backup/template API client methods, and keyboard shortcuts hook + modal
+- [ ] `4-PLAN.md` (Wave 2): Backup & templates REST router, `server.py` header/size-cap wiring, and additive live suggestions
+- [ ] `5-PLAN.md` (Wave 2): `DataBackupCard`, `StarterTemplatesCard`, and `SettingsView` integration with scroll anchors
+- [ ] `6-PLAN.md` (Wave 3): `AppShell` shortcuts/a11y polish, zero-state template CTAs, and `App.tsx` full Phase 5 & restore wiring
+- [ ] `7-PLAN.md` (Wave 3): Backend integration suite for backup round-trip, rollback, v1 compat, templates, and suggestions
+- [ ] `8-PLAN.md` (Wave 4): Extended `scripts/verify_stack.py` E2E checks and full Milestone v1.0 quality gate
 
 ---
 
