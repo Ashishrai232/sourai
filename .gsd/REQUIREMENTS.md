@@ -28,9 +28,9 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | REQ-11 | Weekly Analytics view: 7-day grouped bar chart (tasks, habits, focus minutes) and weekly consistency summary | SPEC Goal 4 | 4 | Complete |
 | REQ-12 | Monthly Analytics view: daily score trend line/area chart and pillar balance chart | SPEC Goal 4 | 4 | Complete |
 | REQ-13 | Yearly Analytics view: 365-day GitHub-style activity heatmap, 12-month rollup bar chart, and yearly milestones/books totals | SPEC Goal 4 | 4 | Complete |
-| REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Pending |
-| REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Pending |
-| REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | In Progress |
+| REQ-14 | 1-click full JSON export backup and JSON import/restore with schema validation | SPEC Goal 3 | 5 | Complete |
+| REQ-15 | Optional starter templates (self-grooming morning/evening checklist, sample reading goal) on empty state | SPEC Goal 1 | 5 | Complete |
+| REQ-16 | Contextual Suggestion Bar in each section recommending relevant next actions, routines, books, or wishlist items based on local state | Phase 1 Discussion | 2–5 | Complete |
 | REQ-17 | Dedicated Office Timer mode applying the 50-10 rule (50m work / 10m break per hour), tracking a 5-hour daily office work target with progress meter and reminders | Phase 1 Discussion | 2, 4 | Complete |
 | REQ-18 | Support time-boxed "1-hour goal in 50 mins" sprint tasks/goals (estimated 60m, target 50m) launchable into the 50-min timer with beat-the-clock completion tracking | Phase 1 Discussion | 2, 3 | Complete |
 
@@ -41,9 +41,9 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | ID | Requirement | Category | Phase | Status |
 |----|-------------|----------|-------|--------|
 | NFR-01 | Local API queries and chart aggregations respond in < 150ms for multi-year datasets | Performance | 1, 4 | Complete |
-| NFR-02 | Works completely offline on localhost with zero external network calls required at runtime | Local-First | All | Complete (Phase 1) |
-| NFR-03 | Responsive layout usable on desktop and mobile viewports | UX | All | Pending |
-| NFR-04 | Automated backend API/DB tests + headless browser verification screenshots per phase | Quality | All | Pending |
+| NFR-02 | Works completely offline on localhost with zero external network calls required at runtime | Local-First | All | Complete |
+| NFR-03 | Responsive layout usable on desktop and mobile viewports | UX | All | Complete |
+| NFR-04 | Automated backend API/DB tests + E2E verification across restart | Quality | All | Complete |
 
 ---
 
@@ -64,4 +64,4 @@ Functional and non-functional requirements derived from `.gsd/SPEC.md` for full 
 | REQ-03..REQ-06, REQ-17, REQ-18 | 2.1–2.6 | test_phase2_cockpit + verify_stack.py | Complete (Phase 2) |
 | REQ-07..REQ-09, REQ-18 | 3.1–3.9 | test_phase3_growth + verify_stack.py | Complete (Phase 3) |
 | REQ-10..REQ-13, NFR-01 | 4.1–4.8 | test_phase4_analytics + verify_stack.py | Complete (Phase 4) |
-| REQ-14..REQ-15 | Phase 5 | Pending | Pending |
+| REQ-14..REQ-16, NFR-03, NFR-04 | 5.1–5.8 | test_phase5_backup_templates + verify_stack.py | Complete (Phase 5) |

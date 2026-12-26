@@ -1,20 +1,20 @@
 ---
 milestone: v1.0
 version: 0.1.0
-updated: 2026-12-08T12:27:00+05:30
+updated: 2026-12-26T14:37:00+05:30
 ---
 
 # Roadmap
 
-> **Current Phase:** 5 - JSON Backup/Restore, Starter Templates & End-to-End Polish
-> **Status:** Planned (Ready to execute)
+> **Current Phase:** Milestone v1.0 Complete (All 5 Phases Verified)
+> **Status:** ✅ Complete
 
 ## Must-Haves (from SPEC)
 
-- [ ] On-disk SQLite persistence (`./data/organizer.db`) + local API + JSON backup/restore
-- [ ] Daily Cockpit with To-Dos, Self-Grooming Habits (Morning/Afternoon/Evening), Mood/Energy, and linked Focus Timer
-- [ ] Goals + Milestones, Visual Bookshelf, and Intentional Wants/Wishlist
-- [ ] Daily, Weekly, Monthly, and Yearly Graph Views (bars, trend lines, completion rings, 365-day heatmap)
+- [x] On-disk SQLite persistence (`./data/organizer.db`) + local API + JSON backup/restore
+- [x] Daily Cockpit with To-Dos, Self-Grooming Habits (Morning/Afternoon/Evening), Mood/Energy, and linked Focus Timer
+- [x] Goals + Milestones, Visual Bookshelf, and Intentional Wants/Wishlist
+- [x] Daily, Weekly, Monthly, and Yearly Graph Views (bars, trend lines, completion rings, 365-day heatmap)
 
 ---
 
@@ -82,19 +82,19 @@ updated: 2026-12-08T12:27:00+05:30
 ---
 
 ### Phase 5: JSON Backup/Restore, Starter Templates & End-to-End Polish
-**Status:** 🔄 Planned (Ready to execute)
+**Status:** ✅ Complete
 **Depends on:** Phase 4
 **Objective:** Add 1-click full JSON export & validated import/restore, optional starter self-grooming templates for zero-state onboarding, keyboard shortcuts, and full end-to-end verification.
 **Requirements:** REQ-14, REQ-15, REQ-16, NFR-03, NFR-04
 **Plans:**
-- [ ] `1-PLAN.md` (Wave 1): Backend 12-table JSON backup export, strict v1–v4 validator, and atomic restore engine
-- [ ] `2-PLAN.md` (Wave 1): Backend optional idempotent starter self-grooming, Office 50-10, and reading templates engine
-- [ ] `3-PLAN.md` (Wave 1): Phase 5 TypeScript contracts, backup/template API client methods, and keyboard shortcuts hook + modal
-- [ ] `4-PLAN.md` (Wave 2): Backup & templates REST router, `server.py` header/size-cap wiring, and additive live suggestions
-- [ ] `5-PLAN.md` (Wave 2): `DataBackupCard`, `StarterTemplatesCard`, and `SettingsView` integration with scroll anchors
-- [ ] `6-PLAN.md` (Wave 3): `AppShell` shortcuts/a11y polish, zero-state template CTAs, and `App.tsx` full Phase 5 & restore wiring
-- [ ] `7-PLAN.md` (Wave 3): Backend integration suite for backup round-trip, rollback, v1 compat, templates, and suggestions
-- [ ] `8-PLAN.md` (Wave 4): Extended `scripts/verify_stack.py` E2E checks and full Milestone v1.0 quality gate
+- [x] `1-PLAN.md` (Wave 1): Backend 12-table JSON backup export, strict v1–v4 validator, and atomic restore engine
+- [x] `2-PLAN.md` (Wave 1): Backend optional idempotent starter self-grooming, Office 50-10, and reading templates engine
+- [x] `3-PLAN.md` (Wave 1): Phase 5 TypeScript contracts, backup/template API client methods, and keyboard shortcuts hook + modal
+- [x] `4-PLAN.md` (Wave 2): Backup & templates REST router, `server.py` header/size-cap wiring, and additive live suggestions
+- [x] `5-PLAN.md` (Wave 2): `DataBackupCard`, `StarterTemplatesCard`, and `SettingsView` integration with scroll anchors
+- [x] `6-PLAN.md` (Wave 3): `AppShell` shortcuts/a11y polish, zero-state template CTAs, and `App.tsx` full Phase 5 & restore wiring
+- [x] `7-PLAN.md` (Wave 3): Backend integration suite for backup round-trip, rollback, v1 compat, templates, and suggestions
+- [x] `8-PLAN.md` (Wave 4): Extended `scripts/verify_stack.py` E2E checks and full Milestone v1.0 quality gate
 
 ---
 
@@ -106,4 +106,4 @@ updated: 2026-12-08T12:27:00+05:30
 | 2 - Cockpit, Habits & Timer | ✅ | 6/6 | 2026-12-08 |
 | 3 - Goals, Books & Wants | ✅ | 9/9 | 2026-12-09 |
 | 4 - Analytics & Graph Views | ✅ | 8/8 | 2026-12-18 |
-| 5 - Backup, Templates & Polish | ⬜ | 0 | — |
+| 5 - Backup, Templates & Polish | ✅ | 8/8 | 2026-12-26 |
