@@ -537,7 +537,7 @@ export function GoalsView({
       </div>
 
       {/* Controls & Filters Bar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-3">
+      <section className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-3 sourai-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Status Tabs */}
           <div
@@ -819,28 +819,29 @@ export function GoalsView({
           </div>
         </section>
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-4 lg:grid-cols-2 items-start">
           {filteredGoals.map((goal) =>
             editingGoalId === goal.id ? (
-              <GoalFormPanel
-                key={goal.id}
-                mode="edit"
-                form={editForm}
-                pillars={pillars}
-                submitting={savingEdit}
-                validationError={editValidationError}
-                onChange={(next) => {
-                  setEditForm(next);
-                  if (editValidationError) {
+              <div key={goal.id} className="lg:col-span-2">
+                <GoalFormPanel
+                  mode="edit"
+                  form={editForm}
+                  pillars={pillars}
+                  submitting={savingEdit}
+                  validationError={editValidationError}
+                  onChange={(next) => {
+                    setEditForm(next);
+                    if (editValidationError) {
+                      setEditValidationError(null);
+                    }
+                  }}
+                  onSubmit={(e) => void handleEditSubmit(e, goal.id)}
+                  onCancel={() => {
+                    setEditingGoalId(null);
                     setEditValidationError(null);
-                  }
-                }}
-                onSubmit={(e) => void handleEditSubmit(e, goal.id)}
-                onCancel={() => {
-                  setEditingGoalId(null);
-                  setEditValidationError(null);
-                }}
-              />
+                  }}
+                />
+              </div>
             ) : (
               <GoalCard
                 key={goal.id}

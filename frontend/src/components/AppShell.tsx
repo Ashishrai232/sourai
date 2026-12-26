@@ -201,17 +201,21 @@ export function AppShell({
                     : "gap-3 px-3 py-2.5"
                 } ${
                   isActive
-                    ? "bg-gradient-to-r from-accent/18 via-accent/10 to-transparent text-accent border border-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                    : "text-slate-600 dark:text-slate-300 border border-transparent hover:bg-slate-100/90 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-slate-100/95 dark:bg-surface-850 text-slate-900 dark:text-white border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                    : "text-slate-600 dark:text-slate-400 border border-transparent hover:bg-slate-100/80 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 {isActive && !sidebarCollapsed && (
                   <span
-                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-accent shadow-[0_0_10px_rgb(var(--accent-rgb)/0.65)]"
+                    className="absolute left-0 top-2.5 bottom-2.5 w-0.5 rounded-r-full bg-accent"
                     aria-hidden="true"
                   />
                 )}
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    isActive ? "text-accent" : ""
+                  }`}
+                />
                 {!sidebarCollapsed && (
                   <>
                     <span className="truncate">{section.label}</span>
@@ -258,8 +262,8 @@ export function AppShell({
               )}
             </div>
             {!sidebarCollapsed && (
-              <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
-                {theme}
+              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+                {storageLabel ? "Local" : theme}
               </span>
             )}
           </div>
@@ -278,8 +282,8 @@ export function AppShell({
       {/* Main workspace column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky top header */}
-        <header className="sticky top-0 z-20 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/80 dark:bg-surface-950/75 backdrop-blur-xl">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 border-b border-slate-200/80 dark:border-white/[0.06] bg-white/80 dark:bg-surface-950/80 backdrop-blur-xl">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="md:hidden">
                 <SouraiEmblem />
@@ -326,24 +330,27 @@ export function AppShell({
                       : "text-accent"
                   }`}
                 />
-                <span className="font-mono text-[11px]">
-                  {officeCompletedCycles !== undefined
-                    ? `${officeCompletedCycles}/${officeTargetHours}h`
-                    : `${officeWorkMinutes}-${officeBreakMinutes}`}
+                <span className="hidden lg:inline text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Office {officeWorkMinutes}-{officeBreakMinutes}
                 </span>
-                <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
                   {Array.from({ length: totalCycles }).map((_, idx) => (
                     <span
                       key={idx}
-                      className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                      className={`h-1.5 w-2.5 rounded-sm transition-colors ${
                         idx < doneCycles
                           ? doneCycles >= officeTargetHours
-                            ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]"
-                            : "bg-accent shadow-[0_0_6px_rgb(var(--accent-rgb)/0.65)]"
-                          : "bg-slate-300 dark:bg-slate-700"
+                            ? "bg-emerald-400"
+                            : "bg-accent"
+                          : "bg-slate-300 dark:bg-white/[0.1]"
                       }`}
                     />
                   ))}
+                </span>
+                <span className="font-mono text-[11px]">
+                  {officeCompletedCycles !== undefined
+                    ? `${officeCompletedCycles}/${officeTargetHours}`
+                    : `${officeWorkMinutes}-${officeBreakMinutes}`}
                 </span>
               </button>
 
@@ -386,7 +393,7 @@ export function AppShell({
 
         {/* Main section content */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8">
-          <div className="max-w-6xl mx-auto">{children}</div>
+          <div className="max-w-[1220px] mx-auto">{children}</div>
         </main>
       </div>
 

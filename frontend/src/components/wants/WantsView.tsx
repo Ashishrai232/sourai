@@ -403,46 +403,46 @@ export function WantsView({
   return (
     <div className="space-y-5">
       {/* Top 4-Card Summary Strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Active Wishlist
             </span>
             <Sparkles className="h-4 w-4 text-accent" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {counts.active}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {counts.waiting} cooling off · {counts.approved} saved for
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Ready to Acquire
             </span>
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
             {counts.ready}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Cooling-off &amp; reward goal conditions met
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Active Total Cost
             </span>
             <Coins className="h-4 w-4 text-amber-500" />
           </div>
           <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
               {activeCostDisplay.primary}
             </p>
             {activeCostDisplay.isMixed && (
@@ -451,34 +451,34 @@ export function WantsView({
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             {activeCostDisplay.note}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Acquired / Mindful Skips
             </span>
             <ShoppingBag className="h-4 w-4 text-emerald-500" />
           </div>
           <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
               {counts.purchased}
             </p>
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
               acquired · {counts.archived} skipped
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Impulse buys avoided count as intentional wins
           </p>
         </div>
       </div>
 
       {/* Filters & Controls Bar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-3.5">
+      <section className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-3.5 sourai-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Status tabs */}
           <div

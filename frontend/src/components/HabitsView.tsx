@@ -629,33 +629,30 @@ export function HabitsView({
 
   return (
     <div className="space-y-5">
-      {/* Top summary strip */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-2.5">
+      {/* Top 4-KPI Summary Strip */}
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-2 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {selectedDate === todayIso ? "Today's Checkoffs" : "Day Checkoffs"}
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {selectedDate === todayIso ? "Today's Adherence" : "Day Checkoffs"}
             </span>
-            <span className="rounded-full bg-accent/15 border border-accent/25 px-2 py-0.5 text-xs font-semibold text-accent tabular-nums">
+            <span className="rounded-full bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
               {completionPct}%
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
               {completedToday}
               <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
                 {" "}
                 / {totalHabits}
               </span>
             </p>
-            {frozenToday > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-300 tabular-nums">
-                <Snowflake className="h-3.5 w-3.5" />
-                {frozenToday} frozen
-              </span>
-            )}
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              done today
+            </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-surface-850">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.07]">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
                 completionPct >= 100 && totalHabits > 0
@@ -667,45 +664,68 @@ export function HabitsView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
-          <span className="block text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Forgiving Weekly Targets
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
+          <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">
+            Weekly Targets Met
           </span>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {weeklyTargetsMet}
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
-              {" "}
-              / {habits.length} met
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              {weeklyTargetsMet}
+              <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                {" "}
+                / {habits.length}
+              </span>
+            </p>
+            <span className="text-[11px] text-emerald-600 dark:text-emerald-300 font-medium">
+              Mon–Sun
             </span>
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Mon–Sun flexible targets; completions + freezes count.
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Completions + freezes count toward targets.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
-          <span className="block text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
+          <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">
             Active Weekly Streaks
           </span>
-          <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
               {activeStreaksCount}
             </p>
             {maxWeeklyStreak > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-300 tabular-nums">
-                <Flame className="h-3.5 w-3.5" />
-                Top {maxWeeklyStreak}w
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-300 tabular-nums">
+                <Flame className="h-3 w-3" />
+                Best {maxWeeklyStreak}w
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Use Streak Freezes on busy days without losing momentum.
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Multi-week cadence preserved cleanly.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
+          <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">
+            Streak Freezes Bank
+          </span>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-mono text-2xl font-bold text-sky-600 dark:text-sky-300 tabular-nums">
+              {habits.reduce((sum, h) => sum + h.streak_freezes, 0)}
+            </p>
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300 tabular-nums">
+              <Snowflake className="h-3 w-3" />
+              {frozenToday} used today
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Use on busy days to protect streaks.
           </p>
         </div>
       </div>
 
       {/* Controls & filters bar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-3">
+      <section className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-3 sourai-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Date switcher */}
           <div className="flex flex-wrap items-center gap-2">

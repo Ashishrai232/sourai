@@ -336,81 +336,81 @@ export function BookshelfView({
   return (
     <div className="space-y-5">
       {/* Top 4-Card Summary Strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Reading Now
             </span>
             <BookOpen className="h-4 w-4 text-accent" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {counts.reading}
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+            <span className="font-sans text-xs font-normal text-slate-500 dark:text-slate-400">
               {" "}
               active
             </span>
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {counts.to_read} queued in To-Read · {counts.all} total
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Pages Today
             </span>
             <BookMarked className="h-4 w-4 text-emerald-500" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {pagesToday}
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+            <span className="font-sans text-xs font-normal text-slate-500 dark:text-slate-400">
               {" "}
               pages
             </span>
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {totalPagesRead.toLocaleString()} total pages read across library
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Books Completed
             </span>
             <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {counts.completed}
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+            <span className="font-sans text-xs font-normal text-slate-500 dark:text-slate-400">
               {" "}
               finished
             </span>
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {avgRating !== null
               ? `Average rating ${avgRating.toFixed(1)} / 5 ★`
               : "Rate completed reads 1–5 ★"}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-1.5">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-1.5 sourai-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Library Velocity
             </span>
             <TrendingUp className="h-4 w-4 text-sky-500" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {velocityStats.avgPagesPerDay}
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+            <span className="font-sans text-xs font-normal text-slate-500 dark:text-slate-400">
               {" "}
               pages/day
             </span>
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {velocityStats.activeCount > 0
               ? `Across ${velocityStats.activeCount} active reading book${
                   velocityStats.activeCount === 1 ? "" : "s"
@@ -421,7 +421,7 @@ export function BookshelfView({
       </div>
 
       {/* Shelf Tabs, Search, Pillar Filters & Add Book Bar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-900 p-4 space-y-3">
+      <section className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 p-4 space-y-3 sourai-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Shelf Tabs */}
           <div

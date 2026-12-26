@@ -370,8 +370,8 @@ export function ProgressView({
               )}
             </span>
             {typeof matchingData.query_ms === "number" && (
-              <span className="tabular-nums">
-                Local SQLite query · {matchingData.query_ms.toFixed(1)} ms
+              <span className="font-mono tabular-nums">
+                Local query · {matchingData.query_ms.toFixed(1)} ms
               </span>
             )}
           </div>

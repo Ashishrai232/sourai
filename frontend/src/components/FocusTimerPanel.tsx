@@ -431,7 +431,7 @@ export function FocusTimerPanel({
   return (
     <section
       aria-label="Focus Timer & Office 50-10"
-      className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 space-y-4 sourai-card"
+      className="h-full rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-4 sourai-card"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -460,12 +460,12 @@ export function FocusTimerPanel({
         </button>
       </div>
 
-      {/* Mode selector tabs */}
+      {/* Mode selector pills */}
       <div className="space-y-1.5">
         <div
           role="tablist"
           aria-label="Focus timer mode"
-          className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-surface-850 p-1"
+          className="flex flex-wrap items-center gap-1.5"
         >
           {MODE_OPTIONS.map((opt) => {
             const selected = timer.mode === opt.id;
@@ -477,20 +477,17 @@ export function FocusTimerPanel({
                 aria-selected={selected}
                 disabled={isTimerActive && !selected}
                 onClick={() => timer.selectMode(opt.id)}
-                className={`flex flex-col items-center justify-center rounded-lg px-2 py-1.5 text-center transition-colors ${
+                title={opt.shortHint}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                   selected
-                    ? "bg-accent text-white shadow-sm"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    ? "border-accent bg-accent text-white shadow-sm"
+                    : "border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-surface-850 text-slate-600 dark:text-slate-300 hover:border-accent/40 hover:text-slate-900 dark:hover:text-white"
                 } disabled:opacity-45 disabled:cursor-not-allowed`}
               >
-                <span className="text-xs font-semibold leading-tight">
-                  {opt.label}
-                </span>
+                <span>{opt.label}</span>
                 <span
-                  className={`text-[10px] leading-tight ${
-                    selected
-                      ? "text-white/85"
-                      : "text-slate-400 dark:text-slate-500"
+                  className={`hidden sm:inline text-[10px] font-mono ${
+                    selected ? "text-white/80" : "text-slate-400 dark:text-slate-500"
                   }`}
                 >
                   {opt.shortHint}
@@ -567,7 +564,7 @@ export function FocusTimerPanel({
                           : "border-slate-200/80 dark:border-white/[0.06] bg-white/70 dark:bg-surface-900/70 text-slate-400 dark:text-slate-500"
                     }`}
                   >
-                    H{idx + 1}
+                    C{idx + 1} · {officeWorkMinutes}m
                   </div>
                 );
               })}

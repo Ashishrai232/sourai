@@ -67,41 +67,54 @@ function getGreetingPrefix(): string {
   return "Good evening";
 }
 
-function MiniScoreRing({ pct }: { pct: number }) {
-  const size = 44;
-  const stroke = 4.5;
+function DailyScoreRing({ pct }: { pct: number }) {
+  const safe = clampPct(pct);
+  const size = 96;
+  const stroke = 8;
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - clampPct(pct) / 100);
-  const done = pct >= 100;
+  const offset = circ * (1 - safe / 100);
+  const done = safe >= 100;
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      className="-rotate-90 shrink-0"
-      aria-hidden="true"
-    >
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        strokeWidth={stroke}
-        className="stroke-slate-200 dark:stroke-white/[0.08]"
-      />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={circ}
-        strokeDashoffset={offset}
-        className={done ? "stroke-emerald-500" : "stroke-accent"}
-      />
-    </svg>
+    <div className="relative flex items-center justify-center shrink-0">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          className="stroke-slate-200 dark:stroke-white/[0.07]"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          className={`transition-all duration-500 ${
+            done ? "stroke-emerald-500" : "stroke-emerald-500 dark:stroke-emerald-400"
+          }`}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
+          {safe}
+        </span>
+        <span className="mt-1 font-mono text-[10px] text-slate-400 tabular-nums">
+          / 100
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -212,7 +225,6 @@ export function TodayCockpitView({
   const recentSessions = cockpit?.recent_sessions ?? [];
 
   const scorePct = clampPct(score.score_pct);
-  const officePct = clampPct(officeSummary.progress_pct);
 
   const handleLoadGroomingStarter = async () => {
     if (!onApplyStarterPack) {
@@ -246,10 +258,10 @@ export function TodayCockpitView({
 
   return (
     <div className="space-y-5">
-      {/* Personal Ritual Greeting Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+      {/* Studio Greeting Header Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-accent">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
             {date} · Daily Sanctuary
           </p>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-0.5">
@@ -261,185 +273,15 @@ export function TodayCockpitView({
             </span>
           </h2>
         </div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-          <span>
-            {score.tasks_completed_today} tasks · {score.habits_completed_today}{" "}
-            routines · {score.focus_minutes_today}m focus
-          </span>
-        </div>
+
+        <button
+          type="button"
+          onClick={() => quickAddInputRef?.current?.focus()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-white dark:bg-surface-900 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:border-accent/50 hover:text-accent transition-colors sourai-card"
+        >
+          <span>+ Add Priority Task</span>
+        </button>
       </div>
-
-      {/* F-pattern Top Summary Strip */}
-      <section
-        aria-label="Today Cockpit Summary Metrics"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        {/* Card 1 — Today's Score with SVG ring */}
-        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Today&apos;s Score
-            </span>
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                {scorePct}%
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {score.completed_items}/{score.total_items} items ·{" "}
-                {score.habits_completed_today} routines
-              </p>
-            </div>
-            <MiniScoreRing pct={scorePct} />
-          </div>
-        </article>
-
-        {/* Card 2 — Office 50-10 Target with 5-cycle dot capsules */}
-        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Office {officeSummary.work_minutes}-{officeSummary.break_minutes}{" "}
-              Target
-            </span>
-            <Briefcase className="h-4 w-4 shrink-0 text-accent" />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                {officeSummary.completed_cycles}/{officeSummary.target_cycles}h
-              </span>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                  officeSummary.is_target_met
-                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    : officeSummary.reminder_level === "behind"
-                      ? "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                      : "border-accent/25 bg-accent/10 text-accent"
-                }`}
-              >
-                {officeSummary.is_target_met
-                  ? "Target Met"
-                  : `${officeSummary.remaining_cycles} left`}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              {Array.from({ length: Math.max(1, officeSummary.target_cycles) }).map(
-                (_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-2 flex-1 rounded-full transition-colors ${
-                      idx < officeSummary.completed_cycles
-                        ? officeSummary.is_target_met
-                          ? "bg-emerald-500"
-                          : "bg-accent"
-                        : "bg-slate-200 dark:bg-white/[0.08]"
-                    }`}
-                  />
-                )
-              )}
-            </div>
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {officeSummary.logged_work_minutes}m /{" "}
-              {officeSummary.target_work_minutes}m logged ({officePct}%)
-            </p>
-          </div>
-        </article>
-
-        {/* Card 3 — Focus & 50m Sprints */}
-        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Focus &amp; 50m Sprints
-            </span>
-            <Zap className="h-4 w-4 shrink-0 text-accent" />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                {score.focus_minutes_today}m
-              </span>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                {score.sprints_beaten_today} beaten
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-              {score.sprints_beaten_today} beat-the-clock{" "}
-              {score.sprints_beaten_today === 1 ? "sprint" : "sprints"} won
-            </p>
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {score.tasks_open} open {score.tasks_open === 1 ? "task" : "tasks"}{" "}
-              in queue
-            </p>
-          </div>
-        </article>
-
-        {/* Card 4 — Mood & Energy */}
-        <article className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/80 backdrop-blur-md p-4 flex flex-col justify-between gap-2.5 sourai-card">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Mood &amp; Energy
-            </span>
-            <div className="flex items-center gap-1 text-accent">
-              <HeartHandshake className="h-4 w-4" />
-              <BatteryCharging className="h-4 w-4" />
-            </div>
-          </div>
-
-          {checkin ? (
-            <div className="space-y-1.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                  {checkin.mood_score}/5 · {checkin.energy_score}/5
-                </span>
-                <span className="rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                  Logged
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                {checkin.reflection.trim()
-                  ? checkin.reflection
-                  : `Checked in for ${date}`}
-              </p>
-              <div className="grid grid-cols-2 gap-2 pt-0.5" aria-hidden="true">
-                <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-accent"
-                    style={{ width: `${(checkin.mood_score / 5) * 100}%` }}
-                  />
-                </div>
-                <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-500"
-                    style={{ width: `${(checkin.energy_score / 5) * 100}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={handleJumpToCheckin}
-                className="text-left text-lg font-bold tracking-tight text-accent hover:underline focus:outline-none"
-              >
-                Tap to check in
-              </button>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Log your 1-tap mood &amp; energy score for {date}.
-              </p>
-            </div>
-          )}
-        </article>
-      </section>
 
       {showStarterBanner && (
         <section
@@ -508,10 +350,12 @@ export function TodayCockpitView({
         </section>
       )}
 
-      {/* Responsive 2-Column F-Pattern Execution Grid */}
-      <div className="grid gap-5 lg:grid-cols-12 items-start">
-        {/* Left/Primary Column: Focus Timer + To-Dos */}
-        <div className="lg:col-span-7 space-y-5 min-w-0">
+      {/* Top Asymmetric Bento: Hero Focus Timer (8 cols) + Daily Score Ring Card (4 cols) */}
+      <section
+        aria-label="Today Focus Hero & Daily Score"
+        className="grid gap-5 lg:grid-cols-12 items-stretch"
+      >
+        <div className="lg:col-span-8 min-w-0">
           <FocusTimerPanel
             timer={timer}
             settings={settings}
@@ -523,7 +367,103 @@ export function TodayCockpitView({
             onDeleteSession={onDeleteSession}
             onNavigateSettings={onNavigateSettings}
           />
+        </div>
 
+        <aside
+          aria-label="Today Cockpit Summary Metrics"
+          className="lg:col-span-4 rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/90 dark:bg-surface-900/85 backdrop-blur-md p-5 flex flex-col justify-between gap-4 sourai-card"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+              <CheckCircle2 className="h-4 w-4 text-accent" />
+              Daily Score
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                officeSummary.is_target_met || scorePct >= 80
+                  ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                  : officeSummary.reminder_level === "behind"
+                    ? "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                    : "border-accent/25 bg-accent/10 text-accent"
+              }`}
+            >
+              {officeSummary.is_target_met
+                ? "Target Met"
+                : scorePct >= 50
+                  ? "On Pace"
+                  : "In Motion"}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-5 py-1">
+            <DailyScoreRing pct={scorePct} />
+
+            <dl className="flex-1 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                  <Briefcase className="h-3.5 w-3.5 text-accent" />
+                  Focus Cycles
+                </dt>
+                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {officeSummary.completed_cycles} / {officeSummary.target_cycles}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                  Habits Checked
+                </dt>
+                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {score.habits_completed_today} / {score.habits_total}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                  <Zap className="h-3.5 w-3.5 text-amber-500" />
+                  Priority Tasks
+                </dt>
+                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {score.tasks_completed_today} /{" "}
+                  {score.tasks_completed_today + score.tasks_open}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                  <HeartHandshake className="h-3.5 w-3.5 text-rose-500" />
+                  Mood / Energy
+                </dt>
+                <dd className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {checkin ? (
+                    `${checkin.mood_score}/5 · ${checkin.energy_score}/5`
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleJumpToCheckin}
+                      className="text-accent hover:underline"
+                    >
+                      Check in
+                    </button>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200/80 dark:border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+              <BatteryCharging className="h-3.5 w-3.5 text-emerald-500" />
+              Deep Work Today
+            </span>
+            <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+              {score.focus_minutes_today}m · {score.sprints_beaten_today} sprints
+            </span>
+          </div>
+        </aside>
+      </section>
+
+      {/* Bottom 3-Column Execution Bento */}
+      <div className="grid gap-5 lg:grid-cols-12 items-start">
+        <div className="lg:col-span-5 min-w-0">
           <TodoPanel
             tasks={tasks}
             pillars={pillars}
@@ -542,8 +482,7 @@ export function TodayCockpitView({
           />
         </div>
 
-        {/* Right/Secondary Column: Self-Grooming Routines + Daily Check-in */}
-        <div className="lg:col-span-5 space-y-5 min-w-0">
+        <div className="lg:col-span-4 min-w-0">
           <TodayRoutinesCard
             habits={habits}
             summary={habitsSummary}
@@ -551,16 +490,16 @@ export function TodayCockpitView({
             onToggleHabit={onToggleHabit}
             onOpenHabits={onOpenHabits}
           />
+        </div>
 
-          <div ref={checkinSectionRef}>
-            <DailyCheckinCard
-              date={date}
-              checkin={checkin}
-              recentCheckins={recentCheckins}
-              saving={savingCheckin}
-              onSaveCheckin={onSaveCheckin}
-            />
-          </div>
+        <div ref={checkinSectionRef} className="lg:col-span-3 min-w-0">
+          <DailyCheckinCard
+            date={date}
+            checkin={checkin}
+            recentCheckins={recentCheckins}
+            saving={savingCheckin}
+            onSaveCheckin={onSaveCheckin}
+          />
         </div>
       </div>
     </div>

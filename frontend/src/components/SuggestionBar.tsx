@@ -105,7 +105,7 @@ export function SuggestionBar({
   return (
     <section
       aria-label="SOURAI Suggestions"
-      className="rounded-2xl border border-slate-200/80 dark:border-white/[0.07] bg-white/80 dark:bg-surface-900/75 backdrop-blur-md px-3.5 py-2.5 sourai-card transition-all"
+      className="rounded-xl border border-slate-200/75 dark:border-white/[0.06] bg-white/65 dark:bg-surface-900/55 backdrop-blur-md px-3.5 py-2 transition-all"
     >
       {loading && suggestions.length === 0 ? (
         <div
